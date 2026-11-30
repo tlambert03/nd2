@@ -675,6 +675,7 @@ def load_frame_metadata(
     frame_time: float,
     loop_indices: dict[str, int],
     pfs_status: int | None = None,
+    z_inverted: bool = False,
 ) -> strct.FrameMetadata:
     xy_loop_idx = global_meta["loops"].get("XYPosLoop", -1)
     z_loop_idx = global_meta["loops"].get("ZStackLoop", -1)
@@ -706,13 +707,12 @@ def load_frame_metadata(
         # most of our test files that disagrees with the per-frame z recorded by NIS
         # (`events()`) for top-to-bottom stacks, and for stacks with homeIndex != 0
         # when z doesn't come from an XY point. See PR #314.
-        # Known exceptions are all from 2009-2013: in five 2009-2010 files the
-        # recorded z runs the opposite way and neither formula matches; one 2013
-        # file matches the SDK formula.
+        # Known exception: one 2013 file (NIS 4.10) matches the SDK formula.
         zparams = cast("strct.ZStackLoop", exp_loops[z_loop_idx]).parameters
         # the Z index is in acquisition order, so top-to-bottom stacks move down
+        # (and `z_inverted` flips that, see ModernReader._legacy_z_inverted)
         step = zparams.stepUm or 1
-        if not zparams.bottomToTop:
+        if zparams.bottomToTop == z_inverted:
             step = -step
         # in files we've seen, global z (from frame 0's metadata) is the first
         # plane acquired, whereas a point's z is the home plane

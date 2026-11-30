@@ -79,6 +79,7 @@ class ModernReader(ND2Reader):
         self._strides_: tuple[int, ...] | None = None
         self._frame_times: list[float] | None = None
         self._pfs_status: np.ndarray | None = None
+        self._z_inverted: bool | None = None
         # these caches could be removed... they aren't really used
         self._raw_attributes: RawAttributesDict | None = None
         self._raw_experiment: RawExperimentDict | None = None
@@ -209,7 +210,22 @@ class ModernReader(ND2Reader):
             frame_time,
             loop_indices,
             pfs_status=pfs_status,
+            z_inverted=self._legacy_z_inverted(),
         )
+
+    def _legacy_z_inverted(self) -> bool:
+        """Whether z moves opposite to `bottomToTop` (v2 files w/ inverted z drive).
+
+        In all of our NIS-Elements 3.00 (file version 2.x) test files with
+        `bZInverted=True`, the recorded z decreases through a bottom-to-top stack.
+        Later versions with `bZInverted=True` (NIS 4.50, 4.60) don't do this.
+        """
+        if self._z_inverted is None:
+            self._z_inverted = False
+            if self.version() < (3, 0):
+                self.experiment()  # populates self._raw_experiment
+                self._z_inverted = bool(_find_key(self._raw_experiment, "bZInverted"))
+        return self._z_inverted
 
     def _cached_pfs_status(self) -> np.ndarray | None:
         """Per-frame PFS status codes from `CustomData|PFS_STATUS!`, if present."""
@@ -774,3 +790,16 @@ class ModernReader(ND2Reader):
             except Exception:  # pragma: no cover
                 output[key] = self._load_chunk(name)
         return output
+
+
+def _find_key(obj: Any, key: str) -> Any:
+    """Return the first value for `key` in a nested dict/list structure."""
+    if isinstance(obj, dict):
+        if key in obj:
+            return obj[key]
+        obj = list(obj.values())
+    if isinstance(obj, list):
+        for item in obj:
+            if (found := _find_key(item, key)) is not None:
+                return found
+    return None

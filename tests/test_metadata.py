@@ -7,6 +7,7 @@ from types import MappingProxyType
 from typing import Any, Literal
 
 import dask.array as da
+import numpy as np
 import pytest
 from nd2 import ND2File, _util, structures
 from nd2._parse._chunk_decode import ND2_FILE_SIGNATURE
@@ -218,6 +219,23 @@ def test_zstack_frame_position_varies() -> None:
     assert len(set(z)) == 5  # z must not be constant across the stack
 
 
+def _frame_z_vs_recorded(path: Path) -> tuple[np.ndarray, np.ndarray]:
+    """Return (frame_metadata z, z recorded by NIS) for every frame in `path`."""
+    if not path.exists():
+        pytest.skip(f"{path.name} not present in sample data")
+    with ND2File(path) as f:
+        events = f.events(orient="list")
+        # older files spell it "Z coord"
+        col = next((c for c in events if c.lower().startswith("z coord")), None)
+        if col is None:
+            pytest.skip(f"{path.name} has no recorded z")
+        z = [
+            f.frame_metadata(i).channels[0].position.stagePositionUm[2]
+            for i in range(len(f.loop_indices))
+        ]
+    return np.asarray(z), np.asarray(events[col], dtype=float)
+
+
 @pytest.mark.parametrize(
     "name",
     [
@@ -226,22 +244,14 @@ def test_zstack_frame_position_varies() -> None:
         "dims_z5t3c2y32x32.nd2",  # no XY loop, bottom-to-top, home=2
         "1_noadd_020.nd2",  # no XY loop, piezo, bottom-to-top, home=5
         "dims_p4z5t3c2y32x32.nd2",  # XY loop with "include Z", home=2
+        "rylie_SIM_A6L2m67.nd2",  # NIS 4.60, inverted z drive (no flip)
+        "jonas_512c_nikonTest_two.nd2",  # NIS 3.00, inverted z drive (flipped)
     ],
 )
 def test_zstack_frame_position_matches_recorded(name: str) -> None:
     # https://github.com/tlambert03/nd2/issues/311
     # per-plane z must match the z recorded by NIS-Elements for each frame
-    path = DATA / name
-    if not path.exists():
-        pytest.skip(f"{name} not present in sample data")
-
-    with ND2File(path) as f:
-        recorded = f.events(orient="list")["Z Coord [µm]"]
-        z = [
-            f.frame_metadata(i).channels[0].position.stagePositionUm[2]
-            for i in range(len(f.loop_indices))
-        ]
-
+    z, recorded = _frame_z_vs_recorded(DATA / name)
     # the recorded z includes some stage noise
     assert z == pytest.approx(recorded, abs=0.05)
 

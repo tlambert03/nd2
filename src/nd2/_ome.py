@@ -136,6 +136,7 @@ def nd2_ome_metadata(
         None,
     )
 
+    ifd = 0
     for p in range(n_positions):
         # Use the position name if it exists
         if points and points[p].name:
@@ -148,7 +149,6 @@ def nd2_ome_metadata(
 
         planes: list[m.Plane] = []
         tiff_blocks: list[m.TiffData] = []
-        ifd = 0
         for s_idx, loop_idx in enumerate(loop_indices):
             if loop_idx.get(AXIS.POSITION, 0) != p:
                 continue

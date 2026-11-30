@@ -66,3 +66,17 @@ def test_ome_float_pixel_type(
         meta = f.ome_metadata(include_unstructured=False)
 
     assert meta.images[0].pixels.type.value == expected
+
+
+def test_ome_multiposition_tiff_ifd() -> None:
+    pytest.importorskip("ome_types")
+    with nd2.ND2File(DATA / "dims_p4z5t3c2y32x32.nd2") as f:
+        meta = f.ome_metadata(include_unstructured=False, tiff_file_name="out.ome.tif")
+
+    assert len(meta.images) == 4
+    expected_start = 0
+    for img in meta.images:
+        ifds = [block.ifd for block in img.pixels.tiff_data_blocks]
+        assert ifds == list(range(expected_start, expected_start + len(ifds)))
+        expected_start += len(ifds)
+    assert expected_start == 120

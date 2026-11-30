@@ -44,3 +44,20 @@ def test_write_to_tiff(fname: str, small_nd2s: Path, tmp_path: Path) -> None:
 
     if fname.endswith(".ome.tif"):
         assert ome_types.from_tiff(dest).creator == expected_creator
+
+
+def test_write_multiposition_ome_tiff_pixels(tmp_path: Path) -> None:
+    import numpy as np
+
+    src = Path(__file__).parent / "data" / "dims_p4z5t3c2y32x32.nd2"
+    dest = tmp_path / "multiposition.ome.tif"
+
+    with nd2.ND2File(src) as f:
+        expected = f.asarray()  # (T, P, Z, C, Y, X)
+        f.write_tiff(dest, include_unstructured_metadata=False)
+
+    with tf.TiffFile(dest, is_shaped=False) as tif:
+        assert len(tif.series) == 4
+        for p, series in enumerate(tif.series):
+            assert series.kind == "ome"
+            np.testing.assert_array_equal(series.asarray(), expected[:, p])

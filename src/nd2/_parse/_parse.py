@@ -675,6 +675,7 @@ def load_frame_metadata(
     frame_time: float,
     loop_indices: dict[str, int],
     pfs_status: int | None = None,
+    z_inverted: bool = False,
 ) -> strct.FrameMetadata:
     xy_loop_idx = global_meta["loops"].get("XYPosLoop", -1)
     z_loop_idx = global_meta["loops"].get("ZStackLoop", -1)
@@ -683,10 +684,13 @@ def load_frame_metadata(
         point = xy_params.points[loop_indices[_util.AXIS.POSITION]]
         name = point.name
         x, y, z = point.stagePositionUm
-        if not xy_params.isSettingZ:
+        # a point's z (when stored) is the z-stack's home plane
+        z_is_home = xy_params.isSettingZ
+        if not z_is_home:
             z = global_meta["position"]["stagePositionUm"][2]
     else:
         name = None
+        z_is_home = False
         x, y, z = global_meta["position"]["stagePositionUm"]
 
     if np.isfinite(frame_time):
@@ -699,11 +703,21 @@ def load_frame_metadata(
         time = strct.TimeStamp(**global_meta["time"])
 
     if 0 <= z_loop_idx < len(exp_loops):
-        # Not sure about this, but it's matching the output of the SDK
-        zparams = cast("strct.ZStackLoop", exp_loops[z_loop_idx])
-        home = zparams.parameters.homeIndex or 0
-        step = zparams.parameters.stepUm or 1
-        z -= home * step
+        # NOTE: the official SDK uses `z + (index - homeIndex) * stepUm` here. In
+        # most of our test files that disagrees with the per-frame z recorded by NIS
+        # (`events()`) for top-to-bottom stacks, and for stacks with homeIndex != 0
+        # when z doesn't come from an XY point. See PR #314.
+        # Known exception: one 2013 file (NIS 4.10) matches the SDK formula.
+        zparams = cast("strct.ZStackLoop", exp_loops[z_loop_idx]).parameters
+        # the Z index is in acquisition order, so top-to-bottom stacks move down
+        # (and `z_inverted` flips that, see ModernReader._legacy_z_inverted)
+        step = zparams.stepUm or 1
+        if zparams.bottomToTop == z_inverted:
+            step = -step
+        # in files we've seen, global z (from frame 0's metadata) is the first
+        # plane acquired, whereas a point's z is the home plane
+        ref = (zparams.homeIndex or 0) if z_is_home else 0
+        z += (loop_indices.get(_util.AXIS.Z, 0) - ref) * step
 
     P = strct.StagePosition(x, y, z)
     frame_channels = [

@@ -610,6 +610,13 @@ class ND2File:
         This includes the global metadata from the metadata function.
         (will be dict if legacy format).
 
+        `position.stagePositionUm` is the *planned* stage position for the frame:
+        it is computed from the experiment definition (XY points, Z-stack
+        parameters) and, when the XY points don't store z, the stage position at
+        the first frame. It is not read per frame. The stage position recorded by
+        NIS-Elements at each frame (when available) is in
+        [`events()`][nd2.ND2File.events] (e.g. the `"Z Coord [µm]"` column).
+
         ??? example "Example output"
 
             ```python

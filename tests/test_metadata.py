@@ -7,6 +7,7 @@ from types import MappingProxyType
 from typing import Any, Literal
 
 import dask.array as da
+import numpy as np
 import pytest
 from nd2 import ND2File, _util, structures
 from nd2._parse._chunk_decode import ND2_FILE_SIGNATURE
@@ -202,6 +203,57 @@ def test_cached_decoded_chunks() -> None:
     with ND2File("tests/data/dims_p2z5t3-2c4y32x32.nd2") as f:
         assert f.sizes
         _meta = f.unstructured_metadata()
+
+
+def test_zstack_frame_position_varies() -> None:
+    # test fix to https://github.com/tlambert03/nd2/issues/311
+    # z position was constant across a ZStackLoop instead of stepping per-plane
+    with ND2File(DATA / "dims_p1z5t3c2y32x32.nd2") as f:
+        z = [
+            f.frame_metadata(i).channels[0].position.stagePositionUm[2]
+            for i in range(5)
+        ]
+        step = f.experiment[2].parameters.stepUm  # type: ignore[union-attr]
+
+    assert z == pytest.approx([z[0] + n * step for n in range(5)])
+    assert len(set(z)) == 5  # z must not be constant across the stack
+
+
+def _frame_z_vs_recorded(path: Path) -> tuple[np.ndarray, np.ndarray]:
+    """Return (frame_metadata z, z recorded by NIS) for every frame in `path`."""
+    if not path.exists():
+        pytest.skip(f"{path.name} not present in sample data")
+    with ND2File(path) as f:
+        events = f.events(orient="list")
+        # older files spell it "Z coord"
+        col = next((c for c in events if c.lower().startswith("z coord")), None)
+        if col is None:
+            pytest.skip(f"{path.name} has no recorded z")
+        z = [
+            f.frame_metadata(i).channels[0].position.stagePositionUm[2]
+            for i in range(len(f.loop_indices))
+        ]
+    return np.asarray(z), np.asarray(events[col], dtype=float)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "bottom_to_top.nd2",  # no XY loop, bottom-to-top, home=2
+        "top_to_bottom.nd2",  # no XY loop, top-to-bottom, home=2
+        "dims_z5t3c2y32x32.nd2",  # no XY loop, bottom-to-top, home=2
+        "1_noadd_020.nd2",  # no XY loop, piezo, bottom-to-top, home=5
+        "dims_p4z5t3c2y32x32.nd2",  # XY loop with "include Z", home=2
+        "rylie_SIM_A6L2m67.nd2",  # NIS 4.60, inverted z drive (no flip)
+        "jonas_512c_nikonTest_two.nd2",  # NIS 3.00, inverted z drive (flipped)
+    ],
+)
+def test_zstack_frame_position_matches_recorded(name: str) -> None:
+    # https://github.com/tlambert03/nd2/issues/311
+    # per-plane z must match the z recorded by NIS-Elements for each frame
+    z, recorded = _frame_z_vs_recorded(DATA / name)
+    # the recorded z includes some stage noise
+    assert z == pytest.approx(recorded, abs=0.05)
 
 
 def test_missing_absolute_time_gives_no_acquisition_date() -> None:

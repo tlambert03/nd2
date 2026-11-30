@@ -219,32 +219,31 @@ def test_zstack_frame_position_varies() -> None:
 
 
 @pytest.mark.parametrize(
-    "name,expected_bottom_to_top",
-    [("bottom_to_top.nd2", True), ("top_to_bottom.nd2", False)],
+    "name",
+    [
+        "bottom_to_top.nd2",  # no XY loop, bottom-to-top, home=2
+        "top_to_bottom.nd2",  # no XY loop, top-to-bottom, home=2
+        "dims_z5t3c2y32x32.nd2",  # no XY loop, bottom-to-top, home=2
+        "1_noadd_020.nd2",  # no XY loop, piezo, bottom-to-top, home=5
+        "dims_p4z5t3c2y32x32.nd2",  # XY loop with "include Z", home=2
+    ],
 )
-def test_zstack_frame_position_direction(
-    name: str, expected_bottom_to_top: bool
-) -> None:
-    """Per-plane z must step correctly for either ZStackLoop scan direction.
-
-    Regression test for https://github.com/tlambert03/nd2/issues/311 --
-    verified against `nd2info metadata` for both bottomToTop values.
-    """
+def test_zstack_frame_position_matches_recorded(name: str) -> None:
+    # https://github.com/tlambert03/nd2/issues/311
+    # per-plane z must match the z recorded by NIS-Elements for each frame
     path = DATA / name
     if not path.exists():
         pytest.skip(f"{name} not present in sample data")
 
     with ND2File(path) as f:
-        zloop = next(lp for lp in f.experiment if isinstance(lp, structures.ZStackLoop))
-        assert zloop.parameters.bottomToTop is expected_bottom_to_top
-        step = zloop.parameters.stepUm
+        recorded = f.events(orient="list")["Z Coord [µm]"]
         z = [
             f.frame_metadata(i).channels[0].position.stagePositionUm[2]
-            for i in range(zloop.count)
+            for i in range(len(f.loop_indices))
         ]
 
-    assert z == pytest.approx([z[0] + n * step for n in range(zloop.count)])
-    assert len(set(z)) == zloop.count  # z must not be constant across the stack
+    # the recorded z includes some stage noise
+    assert z == pytest.approx(recorded, abs=0.05)
 
 
 def test_missing_absolute_time_gives_no_acquisition_date() -> None:

@@ -540,11 +540,11 @@ class ModernReader(ND2Reader):
                 # zpos is a list of actual z positions at each z-index in a single stack
                 # e.g. [-1, -.5, 0, 0.5, 1]
                 params = loop.parameters
-                zpos = [
-                    params.stepUm * (i - params.homeIndex) for i in range(loop.count)
-                ]
-                if not params.bottomToTop:
-                    zpos.reverse()
+                # Z index and homeIndex are in acquisition order,
+                # so top-to-bottom stacks move down
+                step = params.stepUm if params.bottomToTop else -params.stepUm
+                # (+ 0.0 avoids -0.0 at the home plane)
+                zpos = [step * (i - params.homeIndex) + 0.0 for i in range(loop.count)]
                 data[_util.Z_SERIES_KEY] = [
                     zpos[frame_index[_util.AXIS.Z]] for frame_index in loop_indices
                 ]

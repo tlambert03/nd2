@@ -371,3 +371,16 @@ def test_truncated_file_without_mmap(single_nd2: Path) -> None:
         last = f._frame_count - 1
         f._rdr._frame_offsets[last] = single_nd2.stat().st_size + 1
         assert not f.read_frame(last).any()
+
+
+@pytest.mark.parametrize(
+    ("fname", "labels"),
+    [
+        ("dims_rgb.nd2", ["Blue", "Green", "Red"]),  # modern files store BGR
+        ("aryeh_Time_sequence_24.nd2", ["Red", "Green", "Blue"]),  # legacy
+    ],
+)
+def test_rgb_coords(fname: str, labels: list[str]) -> None:
+    pytest.importorskip("xarray")
+    with ND2File(DATA / fname) as f:
+        assert list(f.to_xarray(delayed=True).coords[AXIS.RGB]) == labels

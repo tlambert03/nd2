@@ -855,6 +855,11 @@ class ND2File:
         return self.components_per_channel in (3, 4)
 
     @property
+    def _rgb_is_bgr(self) -> bool:
+        """Whether RGB components are stored as blue, green, red (modern files)."""
+        return self.components_per_channel == 3 and not self.is_legacy
+
+    @property
     def components_per_channel(self) -> int:
         """Number of components per channel (e.g. 3 for rgb)."""
         attrs = self.attributes
@@ -1385,10 +1390,12 @@ class ND2File:
             elif c.type == "XYPosLoop":
                 coords[AXIS._MAP["XYPosLoop"]] = self._position_names(c)
 
-        if self.components_per_channel > 1:
-            coords[AXIS.RGB] = ["Red", "Green", "Blue", "alpha"][
-                : self.components_per_channel
-            ]
+        if AXIS.RGB in self.sizes:
+            coords[AXIS.RGB] = (
+                ["Blue", "Green", "Red"]
+                if self._rgb_is_bgr
+                else ["Red", "Green", "Blue"]
+            )
 
         # fix for Z axis missing from experiment:
         # TODO: this isn't hit by coverage... maybe it's not needed?

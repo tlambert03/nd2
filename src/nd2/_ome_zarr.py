@@ -569,6 +569,8 @@ def _get_position_data(
 
     # Always use dask to keep data lazy until write time
     data = nd2_file.to_dask()
+    if is_rgb and nd2_file._rgb_is_bgr:
+        data = data[..., ::-1]  # write RGB, not BGR (S is the last axis here)
 
     if has_positions and pos_idx is not None:
         # Slice the dask array to select the position (stays lazy)

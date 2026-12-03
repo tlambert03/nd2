@@ -373,6 +373,19 @@ def test_truncated_file_without_mmap(single_nd2: Path) -> None:
         assert not f.read_frame(last).any()
 
 
+@pytest.mark.parametrize(
+    ("fname", "labels"),
+    [
+        ("dims_rgb.nd2", ["Blue", "Green", "Red"]),  # modern files store BGR
+        ("aryeh_Time_sequence_24.nd2", ["Red", "Green", "Blue"]),  # legacy
+    ],
+)
+def test_rgb_coords(fname: str, labels: list[str]) -> None:
+    pytest.importorskip("xarray")
+    with ND2File(DATA / fname) as f:
+        assert list(f.to_xarray(delayed=True).coords[AXIS.RGB]) == labels
+
+
 def test_unpadded_frame_chunk_names() -> None:
     # frame data in this file doesn't start at chunk + 4096 (chunk names are
     # unpadded), so it must be located from the chunk header

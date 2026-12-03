@@ -160,6 +160,8 @@ def nd2_to_tiff(
         for f_num, f_index in enumerate(nd2f.loop_indices):
             p_groups[f_index.get(AXIS.POSITION, 0)].append((f_num, f_index))
 
+        bgr = nd2f._rgb_is_bgr
+
         # create a function to iterate over all frames, updating pbar if requested
         def position_iter(p: int) -> Iterator[np.ndarray]:
             """Iterator over frames for a given position."""
@@ -168,8 +170,9 @@ def nd2_to_tiff(
                 if on_frame is not None:
                     on_frame(f_num, tot, f_index)
 
-                # yield the frame and update the progress bar
-                yield nd2f.read_frame(f_num)
+                # yield the frame (as RGB, not BGR) and update the progress bar
+                frame = nd2f.read_frame(f_num)
+                yield frame[..., ::-1] if bgr else frame
                 if pbar is not None:
                     pbar.set_description(repr(f_index))
                     pbar.update()

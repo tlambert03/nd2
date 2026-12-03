@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import nd2
+import numpy as np
 import ome_types
 import pytest
 from nd2._util import AXIS
@@ -47,8 +48,6 @@ def test_write_to_tiff(fname: str, small_nd2s: Path, tmp_path: Path) -> None:
 
 
 def test_write_multiposition_ome_tiff_pixels(tmp_path: Path) -> None:
-    import numpy as np
-
     src = Path(__file__).parent / "data" / "dims_p4z5t3c2y32x32.nd2"
     dest = tmp_path / "multiposition.ome.tif"
 
@@ -61,3 +60,15 @@ def test_write_multiposition_ome_tiff_pixels(tmp_path: Path) -> None:
         for p, series in enumerate(tif.series):
             assert series.kind == "ome"
             np.testing.assert_array_equal(series.asarray(), expected[:, p])
+
+
+@pytest.mark.parametrize("fname", ["dims_rgb.nd2", "dims_rgb_c2x64y64.nd2"])
+def test_write_rgb_tiff_order(fname: str, tmp_path: Path) -> None:
+    # modern ND2 files store RGB as BGR; tiff must be written as RGB
+    dest = tmp_path / "rgb.tif"
+    with nd2.ND2File(Path(__file__).parent / "data" / fname) as f:
+        bgr = f.asarray()
+        f.write_tiff(dest)
+    with tf.TiffFile(dest) as tif:
+        assert tif.pages[0].photometric == tf.PHOTOMETRIC.RGB
+        np.testing.assert_array_equal(tif.asarray(), bgr[..., ::-1])

@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import nd2
+import numpy as np
 import pytest
 from nd2._util import AXIS
 
@@ -281,6 +282,7 @@ def test_to_ome_zarr_rgb_file(tmp_path: Path) -> None:
         assert AXIS.RGB in f.sizes
         assert AXIS.CHANNEL not in f.sizes
 
+        bgr = f.asarray()
         f.write_ome_zarr(dest)
 
     # Validate the store
@@ -313,6 +315,8 @@ def test_to_ome_zarr_rgb_file(tmp_path: Path) -> None:
     # Verify array shape - RGB samples should be the channel dimension
     arr = zarr.open_array(dest / "0")
     assert arr.shape[0] == 3  # 3 RGB channels
+    # ND2 stores BGR; the channels (labelled Red, Green, Blue above) must be RGB
+    np.testing.assert_array_equal(arr[:], np.moveaxis(bgr[..., ::-1], -1, 0))
 
 
 def test_to_ome_zarr_mixed_rgb_channel_error(tmp_path: Path) -> None:

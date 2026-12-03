@@ -1435,7 +1435,7 @@ class ND2File:
         dataset).
 
         Each `BinaryLayer` object in the sequence has a `name` attribute, and a `data`
-        attribute which is list of numpy arrays (or `None` if there was no binary mask
+        attribute which is list of numpy arrays (all zeros if there was no binary mask
         for that frame).  The length of the list will be the same as the number of
         sequence frames in this file (i.e. `self.attributes.sequenceCount`).
         `BinaryLayers` can be indexed directly with an integer corresponding to the

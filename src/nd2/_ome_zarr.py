@@ -653,12 +653,6 @@ def _get_label_data(
     """
     # Get the full array (e.g., (T, P, Z, Y, X))
     data = binary_layer.asarray()
-    if data is None:  # pragma: no cover
-        warnings.warn(
-            f"No data found for binary layer '{binary_layer.name}'.", stacklevel=2
-        )
-        # Return empty array if no data
-        return np.array([])
 
     # Binary layers follow the ND2 coordinate structure but exclude channel
     # Build list of axes present in binary layer from nd2 file structure
@@ -742,9 +736,6 @@ def _write_labels(
 
         # Get the data with proper axis ordering
         label_data = _get_label_data(layer, nd2_file, pos_idx, label_axes_order)
-
-        if label_data.size == 0:
-            continue
 
         # Build label metadata
         label_image = _build_label_image(label_axes_order, scales, layer.name)

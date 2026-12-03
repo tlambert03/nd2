@@ -383,6 +383,23 @@ def test_to_ome_zarr_wellplate(tmp_path: Path, backend: ZarrBackend) -> None:
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
+def test_to_ome_zarr_empty_labels_store_no_chunks(
+    tmp_path: Path, backend: ZarrBackend
+) -> None:
+    """All-zero labels should store only metadata, relying on fill_value=0."""
+    dest = tmp_path / "labels.zarr"
+    with nd2.ND2File(TEST_DATA / "ML_06_72_ni_all8-MaxIP.nd2") as f:
+        has_masks = [bool(layer.asarray()[0].any()) for layer in f.binary_data or []]
+        f.write_ome_zarr(dest, position=0, include_labels=True, backend=backend)
+
+    assert has_masks.count(False) == 5
+    for i, expect_chunks in enumerate(has_masks):
+        (label,) = (dest / "labels").glob(f"label_{i}_*")
+        chunks = [p for p in label.rglob("*") if p.is_file() and p.name != "zarr.json"]
+        assert bool(chunks) == expect_chunks
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
 def test_to_ome_zarr_with_binary_labels(tmp_path: Path, backend: ZarrBackend) -> None:
     """Test that binary layers are exported as OME-Zarr labels."""
     zarr = pytest.importorskip("zarr")

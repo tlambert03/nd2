@@ -156,7 +156,7 @@ def get_chunkmap(fh: ReadSeekBinary, error_radius: int | None = None) -> ChunkMa
         )
 
     # get all of the data in the chunkmap
-    chunkmap_data = _robustly_read_named_chunk(
+    chunkmap_data = _read_named_chunk(
         fh, location, search_radius=error_radius, expect_name=ND2_FILEMAP_SIGNATURE
     )
 
@@ -185,10 +185,13 @@ def get_chunkmap(fh: ReadSeekBinary, error_radius: int | None = None) -> ChunkMa
     return chunk_map
 
 
-def read_nd2_chunk(
-    fh: ReadSeekBinary, start_position: int, expect_name: bytes | None = None
+def _read_named_chunk(
+    fh: ReadSeekBinary,
+    start_position: int,
+    expect_name: bytes,
+    search_radius: int | None = None,
 ) -> bytes:
-    """Read a single chunk in an ND2 file at `start_position`.
+    """Read the data of chunk `expect_name` at `start_position` in an ND2 file.
 
     Each data chunk starts with:
       - 4 bytes: CHUNK_MAGIC -> 0x0ABECEDA (big endian: 0xDACEBE0A)
@@ -199,56 +202,8 @@ def read_nd2_chunk(
         magic    name_len <-  data_len   -> <- NameChunk (name_len long) ...
         DACEBE0A 20100000 D00F0000 00000000 004E4432 20434855 4E4B204D 41...
 
-    Parameters
-    ----------
-    fh : ReadSeekBinary
-        An open nd2 file.  File is assumed to be a valid ND2 file.  (use `get_version`)
-    start_position : int
-        The position in the file to start reading the chunk.
-    expect_name : bytes | None
-        If not None, the chunk name must match this value.
-
-    Returns
-    -------
-    bytes
-        The data in the chunk.
-
-    Raises
-    ------
-    ValueError
-        If the first 4 bytes are not 0x0ABECEDA or if `expect_name` is provided and
-        the chunk name does not match.
-    """
-    fh.seek(start_position)
-    magic, name_length, data_length = CHUNK_HEADER.unpack(fh.read(CHUNK_HEADER.size))
-    if magic != ND2_CHUNK_MAGIC:
-        raise ValueError(
-            f"Invalid nd2 chunk header '{magic:x}' at pos {start_position}"
-        )
-    if expect_name is None:
-        fh.seek(name_length, 1)  # seek over name_length
-    else:
-        name = fh.read(name_length)
-        if not name.startswith(expect_name):
-            _name = name.decode("utf-8", "replace").replace("\x00", "")
-            raise ValueError(
-                f"Expected chunk name {expect_name!r} at {start_position}"
-                f" but found {_name!r}"
-            )
-    return fh.read(data_length)  # then read data_length bytes
-
-
-def _robustly_read_named_chunk(
-    fh: ReadSeekBinary,
-    start_position: int,
-    expect_name: bytes = ND2_FILEMAP_SIGNATURE,
-    search_radius: int | None = None,
-) -> bytes:
-    """Read nd2 chunk at start_position ND2 file, with error robustness.
-
-    Same logic as _read_nd2_chunk, but allows for a search radius around the
-    expected location of the chunkmap if a chunk named `expect_name` is not found at
-    the expected location.
+    If `search_radius` is not None and the chunk is not found at `start_position`,
+    the surrounding area is searched for it (see `find_chunk`).
 
     Parameters
     ----------
@@ -261,30 +216,75 @@ def _robustly_read_named_chunk(
     search_radius : int | None
         If not None, and `expect_name` is not found at `start_position` + 16 bytes,
         search for `expect_name` in the surrounding `search_radius` bytes.
-    """
-    try:
-        return read_nd2_chunk(fh, start_position, expect_name=expect_name)
-    except ValueError as e:
-        file_name = getattr(fh, "name", "<unknown>")
-        err_msg = (
-            f"File {file_name!r} appears to be corrupt. Expected "
-            f"{expect_name!r} at position "
-            f"{start_position} but did not find it."
-        )
-        if search_radius is not None:
-            # if we didn't find the expect_name name, look in surrounding area
-            new_start = start_position - search_radius
-            fh.seek(new_start)
-            data = fh.read(search_radius * 2)
-            try:
-                idx = data.index(expect_name)
-            except ValueError:
-                err_msg += f" (Also looked in the surrounding {search_radius} bytes)"
-            else:
-                fixed_position = new_start + idx - CHUNK_HEADER.size
-                return read_nd2_chunk(fh, fixed_position)
 
-        raise ValueError(err_msg) from e
+    Raises
+    ------
+    ValueError
+        If the chunk cannot be found.
+    """
+    data_offset, data_length = find_chunk(
+        fh, start_position, expect_name, search_radius
+    )
+    fh.seek(data_offset)
+    return fh.read(data_length)
+
+
+def find_chunk(
+    fh: ReadSeekBinary,
+    start_position: int,
+    expect_name: bytes,
+    search_radius: int | None = None,
+) -> tuple[int, int]:
+    """Return `(data_offset, data_length)` of chunk `expect_name`.
+
+    The chunk is expected at `start_position`.  If it isn't there and
+    `search_radius` is not None, the surrounding `search_radius` bytes are searched
+    for it.  Raises `ValueError` if the chunk cannot be found.
+    """
+    if (found := _named_chunk_at(fh, start_position, expect_name)) is not None:
+        return found
+
+    file_name = getattr(fh, "name", "<unknown>")
+    err_msg = (
+        f"File {file_name!r} appears to be corrupt. Expected "
+        f"{expect_name!r} at position "
+        f"{start_position} but did not find it."
+    )
+    if search_radius is not None:
+        # look in the surrounding area, nearest candidate first
+        new_start = max(0, start_position - search_radius)
+        fh.seek(new_start)
+        data = fh.read(search_radius * 2)
+        candidates = []
+        idx = data.find(expect_name)
+        while idx >= 0:
+            candidates.append(new_start + idx - CHUNK_HEADER.size)
+            idx = data.find(expect_name, idx + 1)
+        for pos in sorted(candidates, key=lambda p: abs(p - start_position)):
+            if (found := _named_chunk_at(fh, pos, expect_name)) is not None:
+                return found
+        err_msg += f" (Also looked in the surrounding {search_radius} bytes)"
+    raise ValueError(err_msg)
+
+
+def _named_chunk_at(
+    fh: ReadSeekBinary, position: int, expect_name: bytes
+) -> tuple[int, int] | None:
+    """Return `(data_offset, data_length)` if chunk `expect_name` is at `position`."""
+    if position < 0:
+        return None
+    fh.seek(position)
+    header = fh.read(CHUNK_HEADER.size + len(expect_name))
+    if len(header) < CHUNK_HEADER.size + len(expect_name):
+        return None
+    magic, name_length, data_length = CHUNK_HEADER.unpack_from(header)
+    if (
+        magic != ND2_CHUNK_MAGIC
+        or name_length < len(expect_name)
+        or not header[CHUNK_HEADER.size :].startswith(expect_name)
+    ):
+        return None
+    return position + CHUNK_HEADER.size + name_length, data_length
 
 
 def iter_chunks(handle: ReadSeekBinary) -> Iterator[tuple[str, int, int]]:

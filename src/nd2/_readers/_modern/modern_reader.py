@@ -9,10 +9,11 @@ import numpy as np
 
 from nd2 import _util, structures
 from nd2._parse._chunk_decode import (
+    CHUNK_ALIGNMENT,
     ND2_FILE_SIGNATURE,
-    _robustly_read_named_chunk,
+    _read_named_chunk,
+    find_chunk,
     get_chunkmap,
-    read_nd2_chunk,
 )
 from nd2._parse._clx_lite import json_from_clx_lite_variant
 from nd2._parse._clx_xml import json_from_clx_variant
@@ -139,9 +140,7 @@ class ModernReader(ND2Reader):
             ) from e
 
         with self._fh_lock:
-            if self._error_radius is None:
-                return read_nd2_chunk(self._fh, offset)
-            return _robustly_read_named_chunk(
+            return _read_named_chunk(
                 self._fh, offset, expect_name=name, search_radius=self._error_radius
             )
 
@@ -335,17 +334,64 @@ class ModernReader(ND2Reader):
 
     @property
     def _frame_offsets(self) -> dict[int, int]:
-        """Return map of frame number to offset in the file."""
+        """Return map of frame number to offset of its pixel data in the file.
+
+        (For compressed files, the offset is that of the chunk itself.)
+        """
         if self._cached_frame_offsets is None:
             # image frames are stored in the chunkmap as "ImageDataSeq|<frame>!"
-            # and their data is stored 24 + 4072 bytes after the chunkmap offset
-            data_offset = 24 + 4072
-            self._cached_frame_offsets = {
-                int(chunk_key[13:-1]): int(offset + data_offset)
+            chunks = {
+                int(chunk_key[13:-1]): offset
                 for chunk_key, (offset, _) in sorted(self.chunkmap.items())
                 if chunk_key.startswith(b"ImageDataSeq|")
             }
+            if not chunks or self.attributes().compressionType == "lossless":
+                # compressed frames are read with _load_chunk, which reads the header
+                self._cached_frame_offsets = chunks
+            elif self._error_radius is None and self._frame_chunks_aligned(chunks):
+                # NIS pads chunk names so frame data starts 4096 bytes into the
+                # chunk; trust that for every frame rather than reading each header
+                self._cached_frame_offsets = {
+                    idx: offset + CHUNK_ALIGNMENT for idx, offset in chunks.items()
+                }
+            else:
+                # read (and with validate_frames, verify) every frame's header
+                offsets = {
+                    idx: self._frame_data_offset(idx, offset)
+                    for idx, offset in chunks.items()
+                }
+                if missing := sorted(k for k, v in offsets.items() if v is None):
+                    warnings.warn(
+                        f"Could not find data for {len(missing)} frame(s) "
+                        f"(first: {missing[0]}); they will be read as zeros.",
+                        stacklevel=3,
+                    )
+                self._cached_frame_offsets = {
+                    k: v for k, v in offsets.items() if v is not None
+                }
         return self._cached_frame_offsets
+
+    def _frame_chunks_aligned(self, chunks: dict[int, int]) -> bool:
+        """Return True if the first frame's data starts 4096 bytes into its chunk."""
+        first = min(chunks)
+        return self._frame_data_offset(first, chunks[first]) == (
+            chunks[first] + CHUNK_ALIGNMENT
+        )
+
+    def _frame_data_offset(self, index: int, chunk_offset: int) -> int | None:
+        """Read the header of frame `index`'s chunk and return its data offset."""
+        if self._fh is None:  # pragma: no cover
+            raise OSError("File not open")
+        name = f"ImageDataSeq|{index}!".encode()
+        try:
+            with self._fh_lock:
+                data_offset, _ = find_chunk(
+                    self._fh, chunk_offset, name, self._error_radius
+                )
+        except ValueError:
+            return None
+        # frame data is preceded by an 8-byte field (also skipped for compressed)
+        return data_offset + 8
 
     def read_frame(self, index: int) -> np.ndarray:
         """Read a chunk directly without using SDK."""

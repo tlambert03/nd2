@@ -94,8 +94,9 @@ class ND2File:
     validate_frames : bool
         Whether to verify (and attempt to fix) frames whose positions have been
         shifted relative to the predicted offset (i.e. in a corrupted file).
-        This comes at a slight performance penalty at file open, but may "rescue"
-        some corrupt files. by default False.
+        This reads the header of every frame on the first frame read (slower for
+        files with many frames, especially remote ones), but may "rescue" some
+        corrupt files. by default False.
     search_window : int
         When validate_frames is true, this is the search window (in KB) that will
         be used to try to find the actual chunk position. by default 100 KB
@@ -1579,8 +1580,9 @@ def imread(
     validate_frames : bool
         Whether to verify (and attempt to fix) frames whose positions have been
         shifted relative to the predicted offset (i.e. in a corrupted file).
-        This comes at a slight performance penalty at file open, but may "rescue"
-        some corrupt files. by default False.
+        This reads the header of every frame on the first frame read (slower for
+        files with many frames, especially remote ones), but may "rescue" some
+        corrupt files. by default False.
     storage_options : dict, optional
         Extra kwargs forwarded to fsspec when opening a remote URL, e.g.
         ``{"anon": True}`` for public S3 buckets.

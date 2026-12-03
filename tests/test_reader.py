@@ -384,3 +384,27 @@ def test_rgb_coords(fname: str, labels: list[str]) -> None:
     pytest.importorskip("xarray")
     with ND2File(DATA / fname) as f:
         assert list(f.to_xarray(delayed=True).coords[AXIS.RGB]) == labels
+
+
+def test_unpadded_frame_chunk_names() -> None:
+    # frame data in this file doesn't start at chunk + 4096 (chunk names are
+    # unpadded), so it must be located from the chunk header
+    with ND2File(DATA / "jonas_jonas_nd2Test_Exception9_e3.nd2") as f:
+        np.testing.assert_array_equal(f.read_frame(0)[0, :5], [98, 91, 106, 106, 88])
+
+
+def test_validate_frames_finds_misplaced_frame(single_nd2: Path) -> None:
+    with ND2File(single_nd2) as f:
+        expected = f.read_frame(1).copy()
+    with ND2File(single_nd2, validate_frames=True) as f:
+        offset, size = f._rdr.chunkmap[b"ImageDataSeq|1!"]
+        f._rdr.chunkmap[b"ImageDataSeq|1!"] = (offset + 512, size)  # wrong entry
+        np.testing.assert_array_equal(f.read_frame(1), expected)
+
+
+def test_validate_frames_missing_frame(single_nd2: Path) -> None:
+    with ND2File(single_nd2, validate_frames=True, search_window=1) as f:
+        offset, size = f._rdr.chunkmap[b"ImageDataSeq|1!"]
+        f._rdr.chunkmap[b"ImageDataSeq|1!"] = (offset + 5000, size)  # out of window
+        with pytest.warns(UserWarning, match="Could not find data for 1 frame"):
+            assert not f.read_frame(1).any()

@@ -75,7 +75,6 @@ class ModernReader(ND2Reader):
 
         self._global_metadata: GlobalMetadata | None = None
         self._cached_frame_offsets: dict[int, int] | None = None
-        self._raw_frame_shape_: tuple[int, ...] | None = None
         self._dtype_: np.dtype | None = None
         self._strides_: tuple[int, ...] | None = None
         self._frame_times: list[float] | None = None
@@ -464,19 +463,7 @@ class ModernReader(ND2Reader):
 
     def _missing_frame(self, index: int = 0) -> np.ndarray:
         # TODO: add other modes for filling missing data
-        return np.zeros(self._raw_frame_shape(), self._dtype())
-
-    def _raw_frame_shape(self) -> tuple[int, ...]:
-        if self._raw_frame_shape_ is None:
-            attr = self.attributes()
-            ncomp = attr.componentCount
-            self._raw_frame_shape_ = (
-                attr.heightPx,
-                (attr.widthBytes or 0) // self._bytes_per_pixel() // ncomp,
-                attr.channelCount or 1,
-                ncomp // (attr.channelCount or 1),
-            )
-        return self._raw_frame_shape_
+        return np.zeros(self._actual_frame_shape(), self._dtype())
 
     def _bytes_per_pixel(self) -> int:
         return self.attributes().bitsPerComponentInMemory // 8

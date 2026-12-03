@@ -373,6 +373,16 @@ def test_truncated_file_without_mmap(single_nd2: Path) -> None:
         assert not f.read_frame(last).any()
 
 
+def test_missing_frame_padded_rows() -> None:
+    # rows are padded on disk (248 px stride for a 247 px wide image)
+    with ND2File(DATA / "jonas_control002.nd2") as f:
+        expected_shape = f.read_frame(0).shape
+        del f._rdr._frame_offsets[1]
+        frame = f.read_frame(1)
+    assert frame.shape == expected_shape
+    assert not frame.any()
+
+
 def test_unpadded_frame_chunk_names() -> None:
     # frame data in this file doesn't start at chunk + 4096 (chunk names are
     # unpadded), so it must be located from the chunk header

@@ -98,16 +98,18 @@ def test_xarray(new_nd2) -> None:
         assert isinstance(nd.to_xarray(squeeze=False), xr.DataArray)
 
         if new_nd2.name == "dims_t3y32x32.nd2":
-            np.testing.assert_allclose(xarr.coords["T"], [0.0, 108.929932, 215.959961])
+            np.testing.assert_allclose(
+                xarr.coords["T"], [4.552807, 113.482738, 220.512768]
+            )
 
 
 @pytest.mark.parametrize(
     ("fname", "expected"),
     [
-        ("cluster.nd2", [0, 10641.1, 21295.1]),  # stored average period is 0
-        ("test39.nd2", [0, 750.1, 1500.1]),  # stored average is per frame, not per T
-        ("stim1001.nd2", [0, 474.8, 4464.6, 4514.6]),  # NETimeLoop phases
-        ("aryeh_por003.nd2", [0, 1212235.9, 2410346.1]),  # legacy
+        ("cluster.nd2", [445.1, 11086.2, 21740.2]),  # stored average period is 0
+        ("test39.nd2", [2862.9, 3612.9, 4363.0]),  # stored average is per frame
+        ("stim1001.nd2", [28.0, 502.7, 4492.6, 4542.6]),  # NETimeLoop phases
+        ("aryeh_por003.nd2", [8586.2, 1220822.0, 2418932.3]),  # legacy
     ],
 )
 def test_time_coords_are_recorded_times(fname: str, expected: list[float]) -> None:

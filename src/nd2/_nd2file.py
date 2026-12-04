@@ -1348,7 +1348,7 @@ class ND2File:
         return _util.loop_indices(self.experiment)
 
     def _time_coords(self) -> np.ndarray:
-        """Recorded time (ms) of the first frame at each T index, relative to T=0."""
+        """Recorded time (ms) of the first frame at each T index."""
         first: dict[int, int] = {}
         for i, idx in enumerate(self.loop_indices):
             first.setdefault(idx.get(AXIS.TIME, 0), i)
@@ -1356,7 +1356,6 @@ class ND2File:
         times = self._rdr._cached_frame_times()
         if len(times) > frames[-1]:
             t = np.asarray(times, dtype=float)[frames]
-            t -= t[0]
             if np.all(np.diff(t) > 0):  # (also rejects NaN)
                 return t
 

@@ -1347,6 +1347,34 @@ class ND2File:
         """
         return _util.loop_indices(self.experiment)
 
+    def _time_coords(self) -> np.ndarray:
+        """Recorded time (ms) of the first frame at each T index, relative to T=0."""
+        first: dict[int, int] = {}
+        for i, idx in enumerate(self.loop_indices):
+            first.setdefault(idx.get(AXIS.TIME, 0), i)
+        frames = [first[t] for t in sorted(first)]
+        times = self._rdr._cached_frame_times()
+        if len(times) > frames[-1]:
+            t = np.asarray(times, dtype=float)[frames]
+            t -= t[0]
+            if np.all(np.diff(t) > 0):  # (also rejects NaN)
+                return t
+
+        # no usable recorded times: fall back to the planned period of each phase,
+        # then the stored average period (unreliable: often 0 or per-frame),
+        # then the T index
+        loop = next(c for c in self.experiment if c.type in ("TimeLoop", "NETimeLoop"))
+        if loop.type == "TimeLoop":
+            phases = [(loop.count, loop.parameters)]
+        else:
+            phases = [(p.count, p) for p in loop.parameters.periods]
+        steps = np.concatenate(
+            [np.full(n, p.periodMs or p.periodDiff.avg) for n, p in phases]
+        )
+        if not np.all(steps > 0):
+            steps = np.ones_like(steps)
+        return np.concatenate([[0.0], np.cumsum(steps)[:-1]])
+
     def _expand_coords(self, squeeze: bool = True) -> dict:
         """Return a dict that can be used as the coords argument to xr.DataArray.
 
@@ -1374,19 +1402,8 @@ class ND2File:
                 continue
             if c.type == "ZStackLoop":
                 coords[AXIS.Z] = np.arange(c.count) * c.parameters.stepUm
-            elif c.type == "TimeLoop":
-                coords[AXIS.TIME] = np.arange(c.count) * (
-                    c.parameters.periodDiff.avg
-                    if c.parameters.periodDiff.avg is not None
-                    else c.parameters.periodMs
-                )
-            elif c.type == "NETimeLoop":
-                pers = [
-                    np.arange(p.count)
-                    * (p.periodDiff.avg if p.periodDiff.avg is not None else p.periodMs)
-                    for p in c.parameters.periods
-                ]
-                coords[AXIS.TIME] = np.hstack(pers)
+            elif c.type in ("TimeLoop", "NETimeLoop"):
+                coords[AXIS.TIME] = self._time_coords()
             elif c.type == "XYPosLoop":
                 coords[AXIS._MAP["XYPosLoop"]] = self._position_names(c)
 

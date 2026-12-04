@@ -98,7 +98,40 @@ def test_xarray(new_nd2) -> None:
         assert isinstance(nd.to_xarray(squeeze=False), xr.DataArray)
 
         if new_nd2.name == "dims_t3y32x32.nd2":
-            np.testing.assert_allclose(xarr.coords["T"], [0.0, 107.97998, 215.959961])
+            np.testing.assert_allclose(xarr.coords["T"], [0.0, 108.929932, 215.959961])
+
+
+@pytest.mark.parametrize(
+    ("fname", "expected"),
+    [
+        ("cluster.nd2", [0, 10641.1, 21295.1]),  # stored average period is 0
+        ("test39.nd2", [0, 750.1, 1500.1]),  # stored average is per frame, not per T
+        ("stim1001.nd2", [0, 474.8, 4464.6, 4514.6]),  # NETimeLoop phases
+        ("aryeh_por003.nd2", [0, 1212235.9, 2410346.1]),  # legacy
+    ],
+)
+def test_time_coords_are_recorded_times(fname: str, expected: list[float]) -> None:
+    with ND2File(DATA / fname) as f:
+        t = f._time_coords()
+        assert len(t) == f.sizes["T"]
+        np.testing.assert_allclose(t[: len(expected)], expected, atol=0.1)
+
+
+@pytest.mark.parametrize(
+    ("fname", "times", "expected"),
+    [
+        ("aryeh_por003.nd2", [], [0, 1200000, 2400000]),  # planned period
+        ("test39.nd2", [], [0, 150.0, 300.0]),  # no delay: stored average
+        ("cluster.nd2", [], [0, 1, 2]),  # no period at all: T index
+        ("cluster.nd2", [0.0] * 30, [0, 1, 2]),  # recorded times not increasing
+    ],
+)
+def test_time_coords_fallback(fname: str, times: list, expected: list) -> None:
+    with ND2File(DATA / fname) as f:
+        f._rdr._frame_times = times
+        t = f._time_coords()
+        assert len(t) == f.sizes["T"]
+        np.testing.assert_allclose(t[: len(expected)], expected, atol=0.1)
 
 
 def test_xarray_legacy(old_nd2):

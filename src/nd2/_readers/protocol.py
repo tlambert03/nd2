@@ -241,6 +241,10 @@ class ND2Reader(abc.ABC):
         """Load the metadata for a single frame."""
 
     @abc.abstractmethod
+    def _cached_frame_times(self) -> list[float]:
+        """Return the recorded time of each frame in ms (empty if unavailable)."""
+
+    @abc.abstractmethod
     def text_info(self) -> TextInfo:
         """Return the text info of the file."""
 

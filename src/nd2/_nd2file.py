@@ -1357,9 +1357,8 @@ class ND2File:
         for i, idx in enumerate(self.loop_indices):
             first.setdefault(idx.get(AXIS.TIME, 0), i)
         frames = [first[t] for t in sorted(first)]
-        times = self._rdr._cached_frame_times()
-        if len(times) > frames[-1]:
-            t = np.asarray(times, dtype=float)[frames]
+        if times := self._rdr._frame_times_at(frames):
+            t = np.asarray(times, dtype=float)
             if np.all(np.diff(t) > 0):  # (also rejects NaN)
                 return t
 

@@ -46,3 +46,11 @@ def test_time_all_metadata(file: Path) -> None:
         _ = nd.attributes
         _ = nd.experiment
         _ = nd.text_info
+
+
+@pytest.mark.benchmark
+@pytest.mark.parametrize("file", FILES, ids=lambda x: x.stem)
+def test_time_first_frame(file: Path) -> None:
+    """Test time to open a file and read its first frame."""
+    with nd2.ND2File(file) as nd:
+        _ = nd.read_frame(0)

@@ -256,8 +256,48 @@ def test_zstack_frame_position_matches_recorded(name: str) -> None:
     assert z == pytest.approx(recorded, abs=0.05)
 
 
-def test_missing_absolute_time_gives_no_acquisition_date() -> None:
-    # jonas_3.nd2 stores dTimeAbsolute == -1
-    with ND2File(DATA / "jonas_3.nd2") as f:
+@pytest.mark.parametrize(
+    ("name", "jdn"),
+    [
+        ("jonas_3.nd2", None),  # stores -1
+        ("jonas_control002.nd2", None),  # stores 397.7
+        ("jonas_jonas_nd2Test_Exception9_e3.nd2", None),  # stores 1721424.5 (year 1)
+        ("cluster.nd2", float("inf")),
+    ],
+)
+def test_invalid_absolute_time_gives_no_acquisition_date(name: str, jdn: float) -> None:
+    with ND2File(DATA / name) as f:
+        if jdn is not None:
+            f._rdr._cached_global_metadata()["time"]["absoluteJulianDayNumber"] = jdn  # type: ignore [attr-defined]
         assert f._rdr._acquisition_datetime() is None  # type: ignore [attr-defined]
         assert f.ome_metadata().images[0].acquisition_date is None
+
+
+def _set_sample_objective_mag(f: ND2File, mag: float) -> None:
+    raw = f._rdr._cached_raw_metadata()  # type: ignore [attr-defined]
+    sample = raw["sPicturePlanes"]["sSampleSetting"]["a0"]
+    sample["pObjectiveSetting"]["dObjectiveMag"] = mag
+
+
+@pytest.mark.parametrize(
+    ("name", "patch", "expected"),
+    [
+        ("dims_c1y32x32.nd2", None, 10.0),
+        # per-channel objective setting wins over the optics text
+        ("dims_c1y32x32.nd2", lambda f: _set_sample_objective_mag(f, 63.0), 63.0),
+        # no optics text: parsed from the objective name ("Plan Apo 60x WI DIC H")
+        ("jonas_3.nd2", None, 60.0),
+        # an "x" before the magnification used to raise TypeError
+        (
+            "cluster.nd2",
+            lambda f: setattr(f._rdr, "text_info", lambda: {"optics": "Extra LWD 20x"}),
+            20.0,
+        ),
+    ],
+)
+def test_objective_magnification(name: str, patch: Any, expected: float) -> None:
+    with ND2File(DATA / name) as f:
+        if patch is not None:
+            patch(f)
+        for channel in f.metadata.channels or []:
+            assert channel.microscope.objectiveMagnification == expected

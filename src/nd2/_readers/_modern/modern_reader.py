@@ -402,11 +402,14 @@ class ModernReader(ND2Reader):
         # so, it should still be accessible.
         offset = self._frame_offsets.get(index, None)
         if offset is None:
-            if index > self._seq_count():  # pragma: no cover
+            if not 0 <= index < self._seq_count():
                 raise IndexError(f"Frame out of range: {index}")
             return self._missing_frame(index)
 
-        if self.attributes().compressionType == "lossless":
+        compression = self.attributes().compressionType
+        if compression == "lossy":
+            raise NotImplementedError("Lossy compressed ND2 files are not supported.")
+        if compression == "lossless":
             return self._read_compressed_frame(index)
 
         if self._mmap is not None:
@@ -687,9 +690,10 @@ class ModernReader(ND2Reader):
     def _acquisition_datetime(self) -> datetime.datetime | None:
         """Try to extract acquisition date."""
         time = self._cached_global_metadata().get("time", {})
-        # files without a valid absolute time store values < 1 (e.g. -1)
-        if (jdn := time.get("absoluteJulianDayNumber")) and jdn >= 1:
-            with suppress(ValueError):
+        # files without a valid absolute time store -1 or junk day numbers (< 1970)
+        jdn = time.get("absoluteJulianDayNumber") or -1
+        if jdn >= _util.JDN_UNIX_EPOCH:  # (also rejects NaN)
+            with suppress(ValueError, OverflowError):
                 return _util.jdn_to_datetime(jdn)
         return None
 

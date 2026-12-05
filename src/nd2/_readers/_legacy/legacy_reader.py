@@ -153,7 +153,8 @@ class LegacyReader(ND2Reader):
         self._attributes: strct.Attributes | None = None
         # super().__init__ called open()
         length, box_type = I4s.unpack(self._fh.read(I4s.size))  # type: ignore
-        if length != 12 and box_type == b"jP  ":  # pragma: no cover
+        if length != 12 or box_type != b"jP  ":
+            self.close()
             raise ValueError("File not recognized as Legacy ND2 (JPEG2000) format.")
         self.lock = threading.RLock()
         self._frame0_meta_cache: FrameMetaDict | None = None
@@ -284,7 +285,7 @@ class LegacyReader(ND2Reader):
         if self._attributes is None:
             head = self.header
             bpcim = head["bits_per_component"]
-            bpcs = self._advanced_image_attributes.get("SignificantBits", bpcim)
+            bpcs = self._decode_chunk(b"ARTT").get("SignificantBits") or bpcim
             widthPx = head.get("columns")
 
             try:
@@ -329,10 +330,6 @@ class LegacyReader(ND2Reader):
             if txt.startswith("Metadata:"):
                 return {"description": txt}
         return {}
-
-    @cached_property
-    def _advanced_image_attributes(self) -> dict:
-        return self._decode_chunk(b"ARTT").get("AdvancedImageAttributes") or {}
 
     @cached_property
     def _raw_exp_loops(self) -> RawExperimentLoop:
@@ -405,7 +402,7 @@ class LegacyReader(ND2Reader):
     def voxel_size(self) -> _util.VoxelSize:
         z: float | None = None
         d = self.text_info().get("description") or ""
-        _z = re.search(r"Z Stack Loop: 5\s+-\s+Step\s+([.\d]+)", d)
+        _z = re.search(r"Z Stack Loop: \d+\s+-\s+Step\s+([.\d]+)", d)
         if _z:
             with contextlib.suppress(Exception):
                 z = float(_z.groups()[0])
@@ -513,11 +510,13 @@ def _load_metadata(
     dtype = "float" if attrs.bitsPerComponentSignificant == 32 else "unsigned"
 
     voxel_count: list[int] = [attrs.widthPx or 0, attrs.heightPx or 0, 1]
+    z_step: float | None = None
     _loops: dict[str, int] = {}
     for i, loop in enumerate(exp):
         _loops[loop.type] = i
         if loop.type == "ZStackLoop":
             voxel_count[2] = loop.count
+            z_step = abs(loop.parameters.stepUm)
 
     if _loops:
         loops = strct.LoopIndices(
@@ -531,8 +530,8 @@ def _load_metadata(
         loops = None
 
     volume = strct.Volume(
-        axesCalibrated=(calib, calib, False),
-        axesCalibration=(xy, xy, 1.0),  # TODO: z step size
+        axesCalibrated=(calib, calib, bool(z_step)),
+        axesCalibration=(xy, xy, z_step or 1.0),
         axesInterpretation=("distance",) * 3,
         bitsPerComponentInMemory=attrs.bitsPerComponentInMemory,
         bitsPerComponentSignificant=attrs.bitsPerComponentSignificant,

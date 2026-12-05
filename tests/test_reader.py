@@ -455,3 +455,38 @@ def test_validate_frames_missing_frame(single_nd2: Path) -> None:
         f._rdr.chunkmap[b"ImageDataSeq|1!"] = (offset + 5000, size)  # out of window
         with pytest.warns(UserWarning, match="Could not find data for 1 frame"):
             assert not f.read_frame(1).any()
+
+
+@pytest.mark.parametrize("index", [3, -1])
+def test_read_frame_out_of_range(index: int) -> None:
+    with ND2File(DATA / "dims_t3c2y32x32.nd2") as f:  # 3 frames
+        with pytest.raises(IndexError):
+            f.read_frame(index)
+
+
+def test_lossy_compression_not_supported() -> None:
+    with ND2File(DATA / "compressed_lossless.nd2") as f:
+        attrs = f._rdr.attributes()
+        f._rdr._attributes = attrs._replace(compressionType="lossy")  # type: ignore
+        with pytest.raises(NotImplementedError):
+            f.read_frame(0)
+
+
+def test_legacy_header_check(tmp_path: Path) -> None:
+    # right box length, wrong box type
+    path = tmp_path / "bad.nd2"
+    path.write_bytes(b"\x00\x00\x00\x0cXXXX" + bytes(64))
+    with pytest.raises(ValueError, match="Legacy ND2"):
+        ND2File(path)
+
+
+def test_legacy_metadata() -> None:
+    with ND2File(DATA / "aryeh_multipoint.nd2") as f:
+        # stored as SignificantBits: 14; pixels saturate at 16383
+        assert f.attributes.bitsPerComponentSignificant == 14
+        # 5 plane z stack with 0.5 µm step
+        volume = f.metadata.channels[0].volume  # type: ignore
+        assert volume.axesCalibration[2] == 0.5
+        assert volume.axesCalibrated[2]
+        # stored as "false", used to parse as True
+        assert f.frame_metadata(0)["CameraSetting"]["FlippedUpDown"] is False  # type: ignore

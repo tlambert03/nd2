@@ -713,21 +713,24 @@ class ModernReader(ND2Reader):
 
         mask_items = []
         coord_shape = tuple(x.count for x in self.experiment())
+        attrs = self.attributes()
+        frame_shape = (attrs.heightPx, attrs.widthPx or 0)
         for _, item in sorted(items.items()):
             # something like: RleZipBinarySequence_1bd900c
             key = item["FileTag"]
-            _masks: list[np.ndarray | None] = []
+            _masks: list[np.ndarray] = []
             for plane in range(self._seq_count()):
                 # this will be something like
                 # b'CustomDataSeq|RleZipBinarySequence_1bd900c|1153!
                 chunk_key = f"CustomDataSeq|{key}|{plane}!".encode()
+                data = b""
                 if chunk_key in self.chunkmap:
                     data = self._load_chunk(chunk_key)[4:]
+                # frames without objects are stored as b"\x00" (b"" after the prefix)
+                if data:
+                    _masks.append(decode_binary_mask(data))
                 else:
-                    # it's conceivable that some frames don't have binary
-                    # sequence masks written, so we'll just fill in None
-                    data = None  # pragma: no cover
-                _masks.append(decode_binary_mask(data) if data else None)
+                    _masks.append(np.zeros(frame_shape, dtype="uint16"))
 
             mask_items.append(
                 BinaryLayer(

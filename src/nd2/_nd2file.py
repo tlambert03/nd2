@@ -855,6 +855,11 @@ class ND2File:
         return self.components_per_channel in (3, 4)
 
     @property
+    def _rgb_is_bgr(self) -> bool:
+        """Whether RGB components are stored as blue, green, red (modern files)."""
+        return self.components_per_channel == 3 and not self.is_legacy
+
+    @property
     def components_per_channel(self) -> int:
         """Number of components per channel (e.g. 3 for rgb)."""
         attrs = self.attributes
@@ -1227,6 +1232,10 @@ class ND2File:
         will be populated based on pixel spacings. Additional metadata is available
         in `array.attrs['metadata']`.
 
+        The `T` coordinate is the recorded acquisition time (ms) of the first frame
+        at each time point (i.e. of the first position and Z plane).  Per-frame
+        times are available in `frame_metadata`.
+
         Parameters
         ----------
         delayed : bool
@@ -1342,6 +1351,33 @@ class ND2File:
         """
         return _util.loop_indices(self.experiment)
 
+    def _time_coords(self) -> np.ndarray:
+        """Recorded time (ms) of the first frame (of position 0) at each T index."""
+        first: dict[int, int] = {}
+        for i, idx in enumerate(self.loop_indices):
+            first.setdefault(idx.get(AXIS.TIME, 0), i)
+        frames = [first[t] for t in sorted(first)]
+        times = self._rdr._cached_frame_times()
+        if len(times) > frames[-1]:
+            t = np.asarray(times, dtype=float)[frames]
+            if np.all(np.diff(t) > 0):  # (also rejects NaN)
+                return t
+
+        # no usable recorded times: fall back to the longer of each phase's planned
+        # period and stored frame-to-frame average (both are lower bounds on the
+        # interval between time points), then the T index
+        loop = next(c for c in self.experiment if c.type in ("TimeLoop", "NETimeLoop"))
+        if loop.type == "TimeLoop":
+            phases = [(loop.count, loop.parameters)]
+        else:
+            phases = [(p.count, p) for p in loop.parameters.periods]
+        steps = np.concatenate(
+            [np.full(n, max(p.periodMs, p.periodDiff.avg or 0)) for n, p in phases]
+        )
+        if not np.all(steps > 0):
+            steps = np.ones_like(steps)
+        return np.concatenate([[0.0], np.cumsum(steps)[:-1]])
+
     def _expand_coords(self, squeeze: bool = True) -> dict:
         """Return a dict that can be used as the coords argument to xr.DataArray.
 
@@ -1369,26 +1405,17 @@ class ND2File:
                 continue
             if c.type == "ZStackLoop":
                 coords[AXIS.Z] = np.arange(c.count) * c.parameters.stepUm
-            elif c.type == "TimeLoop":
-                coords[AXIS.TIME] = np.arange(c.count) * (
-                    c.parameters.periodDiff.avg
-                    if c.parameters.periodDiff.avg is not None
-                    else c.parameters.periodMs
-                )
-            elif c.type == "NETimeLoop":
-                pers = [
-                    np.arange(p.count)
-                    * (p.periodDiff.avg if p.periodDiff.avg is not None else p.periodMs)
-                    for p in c.parameters.periods
-                ]
-                coords[AXIS.TIME] = np.hstack(pers)
+            elif c.type in ("TimeLoop", "NETimeLoop"):
+                coords[AXIS.TIME] = self._time_coords()
             elif c.type == "XYPosLoop":
                 coords[AXIS._MAP["XYPosLoop"]] = self._position_names(c)
 
-        if self.components_per_channel > 1:
-            coords[AXIS.RGB] = ["Red", "Green", "Blue", "alpha"][
-                : self.components_per_channel
-            ]
+        if AXIS.RGB in self.sizes:
+            coords[AXIS.RGB] = (
+                ["Blue", "Green", "Red"]
+                if self._rgb_is_bgr
+                else ["Red", "Green", "Blue"]
+            )
 
         # fix for Z axis missing from experiment:
         # TODO: this isn't hit by coverage... maybe it's not needed?
@@ -1435,7 +1462,7 @@ class ND2File:
         dataset).
 
         Each `BinaryLayer` object in the sequence has a `name` attribute, and a `data`
-        attribute which is list of numpy arrays (or `None` if there was no binary mask
+        attribute which is list of numpy arrays (all zeros if there was no binary mask
         for that frame).  The length of the list will be the same as the number of
         sequence frames in this file (i.e. `self.attributes.sequenceCount`).
         `BinaryLayers` can be indexed directly with an integer corresponding to the

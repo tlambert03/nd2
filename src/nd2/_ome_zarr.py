@@ -510,24 +510,11 @@ def _get_scale_values(nd2_file: ND2File, axes_order: list[str]) -> list[float]:
     """Get scale values for coordinate transformations."""
     voxel = nd2_file.voxel_size()
 
-    # Get time interval if present
+    # mean recorded interval between time points
     time_interval_ms = 1.0
-    for loop in nd2_file.experiment:
-        if loop.type == "TimeLoop":
-            params = loop.parameters
-            if params.periodDiff and params.periodDiff.avg:
-                time_interval_ms = params.periodDiff.avg
-            else:
-                time_interval_ms = params.periodMs
-            break
-        elif loop.type == "NETimeLoop":
-            if loop.parameters.periods:
-                p = loop.parameters.periods[0]
-                if p.periodDiff and p.periodDiff.avg:
-                    time_interval_ms = p.periodDiff.avg
-                else:
-                    time_interval_ms = p.periodMs
-            break
+    if nd2_file.sizes.get(AXIS.TIME, 1) > 1:
+        t = nd2_file._time_coords()
+        time_interval_ms = float(t[-1] - t[0]) / (len(t) - 1) or 1.0
 
     scale_map = {
         AXIS.TIME: time_interval_ms,
@@ -569,6 +556,8 @@ def _get_position_data(
 
     # Always use dask to keep data lazy until write time
     data = nd2_file.to_dask()
+    if is_rgb and nd2_file._rgb_is_bgr:
+        data = data[..., ::-1]  # write RGB, not BGR (S is the last axis here)
 
     if has_positions and pos_idx is not None:
         # Slice the dask array to select the position (stays lazy)
@@ -653,12 +642,6 @@ def _get_label_data(
     """
     # Get the full array (e.g., (T, P, Z, Y, X))
     data = binary_layer.asarray()
-    if data is None:  # pragma: no cover
-        warnings.warn(
-            f"No data found for binary layer '{binary_layer.name}'.", stacklevel=2
-        )
-        # Return empty array if no data
-        return np.array([])
 
     # Binary layers follow the ND2 coordinate structure but exclude channel
     # Build list of axes present in binary layer from nd2 file structure
@@ -742,9 +725,6 @@ def _write_labels(
 
         # Get the data with proper axis ordering
         label_data = _get_label_data(layer, nd2_file, pos_idx, label_axes_order)
-
-        if label_data.size == 0:
-            continue
 
         # Build label metadata
         label_image = _build_label_image(label_axes_order, scales, layer.name)

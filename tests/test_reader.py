@@ -98,7 +98,44 @@ def test_xarray(new_nd2) -> None:
         assert isinstance(nd.to_xarray(squeeze=False), xr.DataArray)
 
         if new_nd2.name == "dims_t3y32x32.nd2":
-            np.testing.assert_allclose(xarr.coords["T"], [0.0, 107.97998, 215.959961])
+            np.testing.assert_allclose(
+                xarr.coords["T"], [4.552807, 113.482738, 220.512768]
+            )
+
+
+@pytest.mark.parametrize(
+    ("fname", "expected"),
+    [
+        ("cluster.nd2", [445.1, 11086.2, 21740.2]),  # stored average period is 0
+        ("jonas_control002.nd2", [199.4, 10183.9, 20181.8]),  # stored avg < its min
+        ("stim1001.nd2", [28.0, 502.7, 4492.6, 4542.6]),  # NETimeLoop phases
+        ("aryeh_por003.nd2", [8586.2, 1220822.0, 2418932.3]),  # legacy
+    ],
+)
+def test_time_coords_are_recorded_times(fname: str, expected: list[float]) -> None:
+    with ND2File(DATA / fname) as f:
+        t = f._time_coords()
+        assert len(t) == f.sizes["T"]
+        np.testing.assert_allclose(t[: len(expected)], expected, atol=0.1)
+
+
+@pytest.mark.parametrize(
+    ("fname", "times", "expected"),
+    [
+        ("aryeh_por003.nd2", [], [0, 1200000, 2400000]),  # planned period
+        ("jonas_control002.nd2", [], [0, 1944.4, 3888.8]),  # no delay: stored average
+        # NETimeLoop with planned periods of 1 and 2 ms: stored average is longer
+        ("dims_p2z5t3-2c4y32x32.nd2", [], [0, 18322.5, 36644.9, 54967.4, 73308.3]),
+        ("cluster.nd2", [], [0, 1, 2]),  # no period at all: T index
+        ("cluster.nd2", [0.0] * 30, [0, 1, 2]),  # recorded times not increasing
+    ],
+)
+def test_time_coords_fallback(fname: str, times: list, expected: list) -> None:
+    with ND2File(DATA / fname) as f:
+        f._rdr._frame_times = times
+        t = f._time_coords()
+        assert len(t) == f.sizes["T"]
+        np.testing.assert_allclose(t[: len(expected)], expected, atol=0.1)
 
 
 def test_xarray_legacy(old_nd2):
@@ -381,6 +418,19 @@ def test_missing_frame_padded_rows() -> None:
         frame = f.read_frame(1)
     assert frame.shape == expected_shape
     assert not frame.any()
+
+
+@pytest.mark.parametrize(
+    ("fname", "labels"),
+    [
+        ("dims_rgb.nd2", ["Blue", "Green", "Red"]),  # modern files store BGR
+        ("aryeh_Time_sequence_24.nd2", ["Red", "Green", "Blue"]),  # legacy
+    ],
+)
+def test_rgb_coords(fname: str, labels: list[str]) -> None:
+    pytest.importorskip("xarray")
+    with ND2File(DATA / fname) as f:
+        assert list(f.to_xarray(delayed=True).coords[AXIS.RGB]) == labels
 
 
 def test_unpadded_frame_chunk_names() -> None:

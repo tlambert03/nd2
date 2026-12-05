@@ -157,6 +157,7 @@ class LegacyReader(ND2Reader):
             raise ValueError("File not recognized as Legacy ND2 (JPEG2000) format.")
         self.lock = threading.RLock()
         self._frame0_meta_cache: FrameMetaDict | None = None
+        self._frame_times: list[float] | None = None
 
     def is_legacy(self) -> bool:
         return True
@@ -389,6 +390,17 @@ class LegacyReader(ND2Reader):
             **self._decode_chunk(b"VCAL", index),
             **self._decode_chunk(b"VIMD", index),
         }
+
+    def _cached_frame_times(self) -> list[float]:
+        """Returns frame times in milliseconds."""
+        if self._frame_times is None:
+            n = len(self.chunkmap.get(b"VIMD", []))
+            try:
+                vimd = (self._decode_chunk(b"VIMD", i) for i in range(n))
+                self._frame_times = [float(m["TimeMSec"]) for m in vimd]
+            except KeyError:
+                self._frame_times = []
+        return self._frame_times
 
     def voxel_size(self) -> _util.VoxelSize:
         z: float | None = None

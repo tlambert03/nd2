@@ -24,8 +24,19 @@ def test_binary():
         npt.assert_array_equal(binlayers[0].data[2][0], ROW0)
         # you can also index a BinaryLayer directly
         assert isinstance(binlayers[0][2], np.ndarray)
-        assert binlayers[0][3] is None
+        assert not binlayers[0][3].any()  # frame without objects
         npt.assert_array_equal(binlayers[0][2][0], ROW0)
         ary = np.asarray(binlayers)
         assert ary.shape == (4, 3, 4, 5, 32, 32)
         assert ary.sum() == 172947
+
+
+def test_empty_binary_layers():
+    # 5 of 14 layers have no objects in any frame
+    with nd2.ND2File(DATA / "ML_06_72_ni_all8-MaxIP.nd2") as f:
+        binlayers = f.binary_data
+        assert binlayers is not None
+        ary = np.asarray(binlayers)
+    assert ary.shape == (14, 8, 1024, 1024)
+    assert ary.dtype == np.uint16
+    assert [bool(a.any()) for a in ary].count(False) == 5

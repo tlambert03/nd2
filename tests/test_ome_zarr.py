@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import nd2
+import numpy as np
 import pytest
 from nd2._util import AXIS
 
@@ -222,6 +223,18 @@ def test_to_ome_zarr_coordinate_transforms(tmp_path: Path) -> None:
     assert scale[-2] == voxel.y  # Y scale
 
 
+def test_to_ome_zarr_time_scale(tmp_path: Path) -> None:
+    # the stored average period is 0 in this file; use the recorded frame times
+    dest = tmp_path / "time.zarr"
+    with nd2.ND2File(TEST_DATA / "cluster.nd2") as f:
+        f.write_ome_zarr(dest)
+    meta = json.loads((dest / "zarr.json").read_text())
+    ms = meta["attributes"]["ome"]["multiscales"][0]
+    assert ms["axes"][0]["name"] == "t"
+    t_scale = ms["datasets"][0]["coordinateTransformations"][0]["scale"][0]
+    assert t_scale == pytest.approx(10647.5, abs=0.1)
+
+
 def test_to_ome_zarr_custom_chunks(tmp_path: Path) -> None:
     """Test custom chunk specification."""
     zarr = pytest.importorskip("zarr")
@@ -281,6 +294,7 @@ def test_to_ome_zarr_rgb_file(tmp_path: Path) -> None:
         assert AXIS.RGB in f.sizes
         assert AXIS.CHANNEL not in f.sizes
 
+        bgr = f.asarray()
         f.write_ome_zarr(dest)
 
     # Validate the store
@@ -313,6 +327,8 @@ def test_to_ome_zarr_rgb_file(tmp_path: Path) -> None:
     # Verify array shape - RGB samples should be the channel dimension
     arr = zarr.open_array(dest / "0")
     assert arr.shape[0] == 3  # 3 RGB channels
+    # ND2 stores BGR; the channels (labelled Red, Green, Blue above) must be RGB
+    np.testing.assert_array_equal(arr[:], np.moveaxis(bgr[..., ::-1], -1, 0))
 
 
 def test_to_ome_zarr_mixed_rgb_channel_error(tmp_path: Path) -> None:
@@ -380,6 +396,23 @@ def test_to_ome_zarr_wellplate(tmp_path: Path, backend: ZarrBackend) -> None:
     image_meta = json.loads((field_path / "zarr.json").read_text())
 
     assert "multiscales" in image_meta["attributes"]["ome"]
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_to_ome_zarr_empty_labels_store_no_chunks(
+    tmp_path: Path, backend: ZarrBackend
+) -> None:
+    """All-zero labels should store only metadata, relying on fill_value=0."""
+    dest = tmp_path / "labels.zarr"
+    with nd2.ND2File(TEST_DATA / "ML_06_72_ni_all8-MaxIP.nd2") as f:
+        has_masks = [bool(layer.asarray()[0].any()) for layer in f.binary_data or []]
+        f.write_ome_zarr(dest, position=0, include_labels=True, backend=backend)
+
+    assert has_masks.count(False) == 5
+    for i, expect_chunks in enumerate(has_masks):
+        (label,) = (dest / "labels").glob(f"label_{i}_*")
+        chunks = [p for p in label.rglob("*") if p.is_file() and p.name != "zarr.json"]
+        assert bool(chunks) == expect_chunks
 
 
 @pytest.mark.parametrize("backend", BACKENDS)

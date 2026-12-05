@@ -19,6 +19,8 @@ FILES: list[Path] = [
 ]
 # super slow on codspeed...
 LEGACY = DATA / "aryeh_but3_cont200-1.nd2"  # v1.0 -  16.14 MB
+# 348 frames (to_xarray reads per-frame times, not pixels)
+LEGACY_TIMES = DATA / "aryeh_weekend002.nd2"  # v1.0 - 191.95 MB
 # fmt: on
 
 
@@ -46,3 +48,19 @@ def test_time_all_metadata(file: Path) -> None:
         _ = nd.attributes
         _ = nd.experiment
         _ = nd.text_info
+
+
+@pytest.mark.benchmark
+@pytest.mark.parametrize("file", FILES, ids=lambda x: x.stem)
+def test_time_first_frame(file: Path) -> None:
+    """Test time to open a file and read its first frame."""
+    with nd2.ND2File(file) as nd:
+        _ = nd.read_frame(0)
+
+
+@pytest.mark.benchmark
+@pytest.mark.parametrize("file", [*FILES, LEGACY_TIMES], ids=lambda x: x.stem)
+def test_time_to_xarray(file: Path) -> None:
+    """Test time to open a file and build a (dask-backed) xarray."""
+    with nd2.ND2File(file) as nd:
+        _ = nd.to_xarray(delayed=True)

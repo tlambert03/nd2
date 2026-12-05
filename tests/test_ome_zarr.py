@@ -223,6 +223,18 @@ def test_to_ome_zarr_coordinate_transforms(tmp_path: Path) -> None:
     assert scale[-2] == voxel.y  # Y scale
 
 
+def test_to_ome_zarr_time_scale(tmp_path: Path) -> None:
+    # the stored average period is 0 in this file; use the recorded frame times
+    dest = tmp_path / "time.zarr"
+    with nd2.ND2File(TEST_DATA / "cluster.nd2") as f:
+        f.write_ome_zarr(dest)
+    meta = json.loads((dest / "zarr.json").read_text())
+    ms = meta["attributes"]["ome"]["multiscales"][0]
+    assert ms["axes"][0]["name"] == "t"
+    t_scale = ms["datasets"][0]["coordinateTransformations"][0]["scale"][0]
+    assert t_scale == pytest.approx(10647.5, abs=0.1)
+
+
 def test_to_ome_zarr_custom_chunks(tmp_path: Path) -> None:
     """Test custom chunk specification."""
     zarr = pytest.importorskip("zarr")

@@ -510,24 +510,11 @@ def _get_scale_values(nd2_file: ND2File, axes_order: list[str]) -> list[float]:
     """Get scale values for coordinate transformations."""
     voxel = nd2_file.voxel_size()
 
-    # Get time interval if present
+    # mean recorded interval between time points
     time_interval_ms = 1.0
-    for loop in nd2_file.experiment:
-        if loop.type == "TimeLoop":
-            params = loop.parameters
-            if params.periodDiff and params.periodDiff.avg:
-                time_interval_ms = params.periodDiff.avg
-            else:
-                time_interval_ms = params.periodMs
-            break
-        elif loop.type == "NETimeLoop":
-            if loop.parameters.periods:
-                p = loop.parameters.periods[0]
-                if p.periodDiff and p.periodDiff.avg:
-                    time_interval_ms = p.periodDiff.avg
-                else:
-                    time_interval_ms = p.periodMs
-            break
+    if nd2_file.sizes.get(AXIS.TIME, 1) > 1:
+        t = nd2_file._time_coords()
+        time_interval_ms = float(t[-1] - t[0]) / (len(t) - 1) or 1.0
 
     scale_map = {
         AXIS.TIME: time_interval_ms,

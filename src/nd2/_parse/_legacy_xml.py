@@ -28,7 +28,7 @@ def parse_xml_block(bxml: bytes) -> dict[str, Any]:
 
 lower = re.compile("^[a-z_]+")
 _TYPEMAP: dict[str | bytes | None, Callable] = {
-    "bool": bool,
+    "bool": lambda x: x.lower() in {"true", "1"},
     "lx_uint32": int,
     "lx_uint64": int,
     "lx_int32": int,

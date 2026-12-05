@@ -163,7 +163,7 @@
             "ZStackLoop": 1
           },
           "microscope": {
-            "objectiveMagnification": null,
+            "objectiveMagnification": 60.0,
             "objectiveName": "Plan Apochromat 60x WI/C",
             "objectiveNumericalAperture": 1.2,
             "zoomMagnification": 1.0,
@@ -10119,7 +10119,7 @@
             "ZStackLoop": 1
           },
           "microscope": {
-            "objectiveMagnification": null,
+            "objectiveMagnification": 60.0,
             "objectiveName": "Plan Apo 60x WI DIC H",
             "objectiveNumericalAperture": 1.2,
             "zoomMagnification": 1.0,
@@ -10226,7 +10226,7 @@
             "ZStackLoop": 0
           },
           "microscope": {
-            "objectiveMagnification": null,
+            "objectiveMagnification": 60.0,
             "objectiveName": "Plan Apochromat 60x WI/C",
             "objectiveNumericalAperture": 1.2,
             "zoomMagnification": 1.0,

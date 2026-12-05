@@ -508,9 +508,11 @@ def load_global_metadata(
 
     dtype = "float" if attrs.bitsPerComponentSignificant == 32 else "unsigned"
     mag = raw_meta.get("dObjectiveMag", 0.0)
-    if mag <= 0 and "optics" in text_info:
-        match = re.search(r"\s?(\d+)?x", text_info["optics"], re.IGNORECASE)
-        if match:
+    if mag <= 0:
+        # like the SDK, parse it from the optics text (e.g. "Plan Apo 60x Oil"),
+        # falling back to the objective name (often the same text)
+        text = text_info.get("optics") or raw_meta.get("wsObjectiveName") or ""
+        if match := re.search(r"(\d+(?:\.\d+)?)x", text, re.IGNORECASE):
             mag = float(match[1])
     projectiveMagnification: float | None = raw_meta.get("dProjectiveMag")
     if projectiveMagnification and projectiveMagnification < 0:
@@ -632,6 +634,10 @@ def load_metadata(raw_meta: RawMetaDict, global_meta: GlobalMetadata) -> strct.M
 
         if plane.get("dPinholeDiameter", -1) > 0:
             microscope["pinholeDiameterUm"] = plane["dPinholeDiameter"]
+        # per-channel objective setting takes precedence (as in the SDK)
+        objective = srcSampleSettings.get("pObjectiveSetting") or {}
+        if (obj_mag := objective.get("dObjectiveMag") or 0) > 0:
+            microscope["objectiveMagnification"] = obj_mag
 
         glb_loops = global_meta["loops"]
         if glb_loops:

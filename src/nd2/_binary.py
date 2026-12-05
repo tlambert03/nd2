@@ -8,7 +8,7 @@ import warnings
 import zlib
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, cast, overload
+from typing import TYPE_CHECKING, overload
 
 import numpy as np
 
@@ -28,15 +28,15 @@ class BinaryLayer:
     A "layer" is a set of binary data that can be associated with a
     specific component in an ND2 file, such as a single channel.
 
-    This object behaves like a `list[numpy.ndarray] | None`.
-    It will have a length matching the number of frames in the file, with `None` for
-    any frames that lack binary data.
+    This object behaves like a `list[numpy.ndarray]`.
+    It will have a length matching the number of frames in the file, with an all-zero
+    mask for any frames that lack binary data.
 
     Attributes
     ----------
-    data : list[numpy.ndarray] | None
-        The data for each frame. If a frame has no binary data, the value
-        will be None.  Data will have the same length as the number of sequences
+    data : list[numpy.ndarray]
+        The (Y, X) mask for each frame. If a frame has no binary data, the mask
+        is all zeros.  Data will have the same length as the number of sequences
         in the file.
     name : str
         The name of the binary layer.
@@ -62,7 +62,7 @@ class BinaryLayer:
         to reshape the data into a 3D array in `asarray`.
     """
 
-    data: list[np.ndarray | None] = field(repr=False)
+    data: list[np.ndarray] = field(repr=False)
     name: str
     file_tag: str
     comp_name: str | None
@@ -77,38 +77,25 @@ class BinaryLayer:
         """Return the number of frames in the data."""
         return len(self.data)
 
-    def __getitem__(self, key: int) -> np.ndarray | None:
+    def __getitem__(self, key: int) -> np.ndarray:
         """Return the data for a single frame."""
         return self.data[key]
 
     @property
     def frame_shape(self) -> tuple[int, ...]:
         """Shape (Y, X) of each mask in `data`."""
-        return next((s.shape for s in self.data if s is not None), (0, 0))
+        return self.data[0].shape if self.data else (0, 0)
 
     def __array__(self) -> np.ndarray:
         """Return the data as a numpy array."""
-        ary = self.asarray()
-        return ary if ary is not None else np.ndarray([])
+        return self.asarray()
 
-    def asarray(self) -> np.ndarray | None:
-        """Stack all the frames into a single array.
-
-        If there are no frames, returns None.
-        """
-        frame_shape = self.frame_shape
-        if frame_shape == (0, 0):
-            return None
-
+    def asarray(self) -> np.ndarray:
+        """Stack all the frames into a single array."""
         # TODO: this is a bit of a hack (takes up memory), but it works for now
         # could do something with dask
-        d = [
-            i if i is not None else np.zeros(frame_shape, dtype="uint16")
-            for i in self.data
-        ]
-        return cast(
-            "np.ndarray", np.stack(d).reshape(self.coordinate_shape + frame_shape)
-        )
+        stack = np.stack(self.data)
+        return stack.reshape(self.coordinate_shape + self.frame_shape)
 
 
 class BinaryLayers(Sequence[BinaryLayer]):
@@ -118,8 +105,8 @@ class BinaryLayers(Sequence[BinaryLayer]):
 
     This object is a sequence of `BinaryLayer` objects, one for each binary layer in the
     file.  Each layer has a `name` attribute, and a `data` attribute that is list of
-    numpy arrays - one for each frame in the experiment - or None if the layer was not
-    present in that frame.
+    numpy arrays - one for each frame in the experiment - which are all zeros if the
+    layer was not present in that frame.
 
     The wrapper can be cast to a numpy array (with `BinaryLayers.asarray()` or
     `np.asarray(BinaryLayers)`) to stack all the layers into a single array.  The output
@@ -156,12 +143,7 @@ class BinaryLayers(Sequence[BinaryLayer]):
 
         The output array will have shape (n_layers, *coord_shape, *frame_shape).
         """
-        out = []
-        for bin_layer in self._data:
-            d = bin_layer.asarray()
-            if d is not None:
-                out.append(d)
-        return np.stack(out)
+        return np.stack([layer.asarray() for layer in self._data])
 
 
 def _unpack(stream: io.BufferedIOBase, strct: struct.Struct) -> tuple:

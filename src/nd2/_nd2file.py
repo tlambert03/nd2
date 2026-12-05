@@ -1232,6 +1232,10 @@ class ND2File:
         will be populated based on pixel spacings. Additional metadata is available
         in `array.attrs['metadata']`.
 
+        The `T` coordinate is the recorded acquisition time (ms) of the first frame
+        at each time point (i.e. of the first position and Z plane).  Per-frame
+        times are available in `frame_metadata`.
+
         Parameters
         ----------
         delayed : bool
@@ -1348,7 +1352,7 @@ class ND2File:
         return _util.loop_indices(self.experiment)
 
     def _time_coords(self) -> np.ndarray:
-        """Recorded time (ms) of the first frame at each T index."""
+        """Recorded time (ms) of the first frame (of position 0) at each T index."""
         first: dict[int, int] = {}
         for i, idx in enumerate(self.loop_indices):
             first.setdefault(idx.get(AXIS.TIME, 0), i)
@@ -1359,16 +1363,16 @@ class ND2File:
             if np.all(np.diff(t) > 0):  # (also rejects NaN)
                 return t
 
-        # no usable recorded times: fall back to the planned period of each phase,
-        # then the stored average period (unreliable: often 0 or per-frame),
-        # then the T index
+        # no usable recorded times: fall back to the longer of each phase's planned
+        # period and stored frame-to-frame average (both are lower bounds on the
+        # interval between time points), then the T index
         loop = next(c for c in self.experiment if c.type in ("TimeLoop", "NETimeLoop"))
         if loop.type == "TimeLoop":
             phases = [(loop.count, loop.parameters)]
         else:
             phases = [(p.count, p) for p in loop.parameters.periods]
         steps = np.concatenate(
-            [np.full(n, p.periodMs or p.periodDiff.avg) for n, p in phases]
+            [np.full(n, max(p.periodMs, p.periodDiff.avg or 0)) for n, p in phases]
         )
         if not np.all(steps > 0):
             steps = np.ones_like(steps)

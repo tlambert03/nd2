@@ -153,6 +153,40 @@ def _chunk_name_and_dtype(
     return (name, data_type)
 
 
+def clx_lite_lookup(data: bytes, *path: str) -> JsonValueType:
+    """Return the value at `path` (unstripped names), skipping everything else.
+
+    Much faster than decoding the whole structure when it is large.
+    Raises KeyError if the path is not found.
+    """
+    if data[:1] == b"L":  # compressed
+        data = zlib.decompress(data[12:])
+    stream = io.BytesIO(data)
+    count = 1  # number of items at the current level
+    for depth, key in enumerate(path):
+        last = depth == len(path) - 1
+        for _ in range(count):
+            start = stream.tell()
+            name, data_type = _chunk_name_and_dtype(stream, strip_prefix=False)
+            if data_type == ELxLiteVariantType.LEVEL:
+                item_count, length = strctIQ.unpack(stream.read(strctIQ.size))
+                if name == key and not last:
+                    count = item_count
+                    break
+                stream.seek(start + length + item_count * 8)
+            elif data_type == ELxLiteVariantType.BYTEARRAY:
+                stream.seek(_unpack_uint64(stream), 1)
+            elif data_type in _PARSERS:
+                value = _PARSERS[data_type](stream)
+                if name == key and last:
+                    return cast("JsonValueType", value)
+            else:
+                raise KeyError(key)
+        else:
+            raise KeyError(key)
+    raise KeyError(path[-1])
+
+
 # lite variant
 def json_from_clx_lite_variant(
     data: bytes | io.BytesIO,

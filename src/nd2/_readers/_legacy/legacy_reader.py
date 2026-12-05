@@ -22,7 +22,7 @@ except ImportError:
     cached_property = property  # type: ignore
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Mapping, Sequence
     from typing import Any, TypedDict
 
     from nd2._util import FileOrBinaryIO, ReadSeekBinary
@@ -140,6 +140,9 @@ JP2_MAP_CHUNK = struct.Struct("<4s4sI")
 IHDR = struct.Struct(">iihBB")  # yxc-dtype in jpeg 2000
 
 
+_TIME_MSEC = re.compile(rb'<dTimeMSec runtype="double" value="([^"]*)"')
+
+
 class LegacyReader(ND2Reader):
     HEADER_MAGIC = _util.OLD_HEADER_MAGIC
 
@@ -158,7 +161,6 @@ class LegacyReader(ND2Reader):
             raise ValueError("File not recognized as Legacy ND2 (JPEG2000) format.")
         self.lock = threading.RLock()
         self._frame0_meta_cache: FrameMetaDict | None = None
-        self._frame_times: list[float] | None = None
 
     def is_legacy(self) -> bool:
         return True
@@ -388,16 +390,20 @@ class LegacyReader(ND2Reader):
             **self._decode_chunk(b"VIMD", index),
         }
 
-    def _cached_frame_times(self) -> list[float]:
-        """Returns frame times in milliseconds."""
-        if self._frame_times is None:
-            n = len(self.chunkmap.get(b"VIMD", []))
-            try:
-                vimd = (self._decode_chunk(b"VIMD", i) for i in range(n))
-                self._frame_times = [float(m["TimeMSec"]) for m in vimd]
-            except KeyError:
-                self._frame_times = []
-        return self._frame_times
+    def _frame_times_at(self, indices: Sequence[int]) -> list[float]:
+        if max(indices) >= len(self.chunkmap.get(b"VIMD", [])):
+            return []
+        times: list[float] = []
+        for i in indices:
+            chunk = self._load_chunk(b"VIMD", i)
+            # much faster than parsing the whole XML block
+            if match := _TIME_MSEC.search(chunk):
+                times.append(float(match[1]))
+            elif "TimeMSec" in (meta := parse_xml_block(chunk)):
+                times.append(float(meta["TimeMSec"]))
+            else:
+                return []
+        return times
 
     def voxel_size(self) -> _util.VoxelSize:
         z: float | None = None

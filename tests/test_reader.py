@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 from nd2 import ND2File, imread
 from nd2._parse._chunk_decode import get_version
+from nd2._parse._clx_lite import clx_lite_lookup
 from nd2._readers import protocol
 from nd2._util import AXIS, is_supported_file
 from resource_backed_dask_array import ResourceBackedDaskArray
@@ -127,12 +128,12 @@ def test_time_coords_are_recorded_times(fname: str, expected: list[float]) -> No
         # NETimeLoop with planned periods of 1 and 2 ms: stored average is longer
         ("dims_p2z5t3-2c4y32x32.nd2", [], [0, 18322.5, 36644.9, 54967.4, 73308.3]),
         ("cluster.nd2", [], [0, 1, 2]),  # no period at all: T index
-        ("cluster.nd2", [0.0] * 30, [0, 1, 2]),  # recorded times not increasing
+        ("cluster.nd2", [0.0] * 3, [0, 1, 2]),  # recorded times not increasing
     ],
 )
 def test_time_coords_fallback(fname: str, times: list, expected: list) -> None:
     with ND2File(DATA / fname) as f:
-        f._rdr._frame_times = times
+        f._rdr._frame_times_at = lambda frames: times  # type: ignore [method-assign]
         t = f._time_coords()
         assert len(t) == f.sizes["T"]
         np.testing.assert_allclose(t[: len(expected)], expected, atol=0.1)
@@ -490,3 +491,18 @@ def test_legacy_metadata() -> None:
         assert volume.axesCalibrated[2]
         # stored as "false", used to parse as True
         assert f.frame_metadata(0)["CameraSetting"]["FlippedUpDown"] is False  # type: ignore
+
+
+@pytest.mark.parametrize(
+    "fname", ["dims_p2z5t3-2c4y32x32.nd2", "dims_rgb_c2x64y64.nd2"]
+)
+def test_first_frame_without_decoding_metadata(fname: str) -> None:
+    # the metadata chunk can be large; attributes only needs the channel count
+    with ND2File(DATA / fname) as f:
+        f.read_frame(0)
+        assert f._rdr._raw_image_metadata is None  # type: ignore [attr-defined]
+        assert f.attributes.channelCount == len(f.metadata.channels or [])
+
+        data = f._rdr._load_chunk(b"ImageMetadataSeqLV|0!")  # type: ignore
+        with pytest.raises(KeyError):
+            clx_lite_lookup(data, "SLxPictureMetadata", "sPicturePlanes", "nope")

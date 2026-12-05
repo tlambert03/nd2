@@ -15,7 +15,7 @@ from nd2._parse._chunk_decode import (
     find_chunk,
     get_chunkmap,
 )
-from nd2._parse._clx_lite import json_from_clx_lite_variant
+from nd2._parse._clx_lite import clx_lite_lookup, json_from_clx_lite_variant
 from nd2._parse._clx_xml import json_from_clx_variant
 from nd2._parse._parse import (
     load_attributes,
@@ -117,11 +117,22 @@ class ModernReader(ND2Reader):
             )
             attrs = self._decode_chunk(k, strip_prefix=False)
             attrs = attrs.get("SLxImageAttributes", attrs)  # for v3 only
-            raw_meta = self._cached_raw_metadata()  # ugly
-            n_channels = raw_meta.get("sPicturePlanes", {}).get("uiCount", 1)
             self._raw_attributes = cast("RawAttributesDict", attrs)
-            self._attributes = load_attributes(self._raw_attributes, n_channels)
+            self._attributes = load_attributes(
+                self._raw_attributes, self._channel_count()
+            )
         return self._attributes
+
+    def _channel_count(self) -> int:
+        # the metadata chunk can be large (100s of KB) and slow to decode,
+        # so if it isn't decoded yet, pick out just the channel count
+        if self._raw_image_metadata is None and self.version() >= (3, 0):
+            with suppress(Exception):
+                data = self._load_chunk(b"ImageMetadataSeqLV|0!")
+                path = ("SLxPictureMetadata", "sPicturePlanes", "uiCount")
+                return int(clx_lite_lookup(data, *path))  # type: ignore [arg-type]
+        raw_meta = self._cached_raw_metadata()
+        return raw_meta.get("sPicturePlanes", {}).get("uiCount", 1)
 
     def _load_chunk(self, name: bytes) -> bytes:
         """Load raw bytes from a specific chunk in the chunkmap.
@@ -304,6 +315,10 @@ class ModernReader(ND2Reader):
                 self._frame_times = []
 
         return self._frame_times
+
+    def _frame_times_at(self, indices: Sequence[int]) -> list[float]:
+        times = self._cached_frame_times()
+        return [times[i] for i in indices] if len(times) > max(indices) else []
 
     def voxel_size(self) -> tuple[float, float, float]:
         meta = self.metadata()

@@ -304,6 +304,21 @@ def test_objective_magnification(name: str, patch: Any, expected: float) -> None
             assert channel.microscope.objectiveMagnification == expected
 
 
+@pytest.mark.parametrize("sample", [0, 1])
+def test_channels_sharing_sample_settings(sample: int) -> None:
+    # every channel points at the same sample setting
+    with ND2File(DATA / "cluster.nd2") as f:
+        pplanes = f._rdr._cached_raw_metadata()["sPicturePlanes"]  # type: ignore [attr-defined]
+        settings = pplanes["sSampleSetting"]
+        settings["a0"]["pObjectiveSetting"] = {"dObjectiveMag": 63.0}
+        settings[f"a{sample}"] = settings["a0"]
+        for plane in pplanes["sPlaneNew"].values():
+            plane["uiSampleIndex"] = sample
+        channels = f.metadata.channels or []
+    assert [c.channel.index for c in channels] == [0, 1]
+    assert [c.microscope.objectiveMagnification for c in channels] == [63.0, 63.0]
+
+
 @pytest.mark.parametrize(
     ("mask", "n_comp", "expected"),
     [

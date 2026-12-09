@@ -573,11 +573,11 @@ def load_metadata(raw_meta: RawMetaDict, global_meta: GlobalMetadata) -> strct.M
     pixel_to_stage: list[float] | None = None
     channels: list[strct.Channel] = []
     for i, plane in enumerate(raw_planes.values()):
-        k = plane.get("uiSampleIndex") or i
+        k = plane.get("uiSampleIndex", i)
         ex, em = _read_wavelengths(plane, i)
         srcSampleSettings = raw_sample_settings.get(f"a{k}", {})
         channel_meta = strct.ChannelMeta(
-            index=k,
+            index=i,
             name=plane.get("sDescription", ""),
             color=strct.Color.from_abgr_u4(plane.get("uiColor", 0)),
             emissionLambdaNm=em or None,

@@ -282,6 +282,8 @@ def ome_contrast_method(flags: list[ModalityFlags]) -> ContrastMethod | None:
         return ContrastMethod.PHASE
     if "diContrast" in flags:
         return ContrastMethod.DIC
+    if "darkfield" in flags:
+        return ContrastMethod.DARKFIELD
     return None
 
 
@@ -289,6 +291,12 @@ def ome_acquisition_mode(flags: list[ModalityFlags]) -> AcquisitionMode | None:
     """Return the ome_types AcquisitionMode for this channel, if known."""
     # TODO: this is not exhaustive, and we need to check if a given
     # channel has flags for multiple contrast methods
+    if "STED" in flags:
+        return AcquisitionMode.STED
+    if "STORM" in flags:
+        return AcquisitionMode.STORM
+    if "lightSheet" in flags:
+        return AcquisitionMode.SPIM
     if "laserScanConfocal" in flags:
         return AcquisitionMode.LASER_SCANNING_CONFOCAL_MICROSCOPY
     if "spinningDiskConfocal" in flags:

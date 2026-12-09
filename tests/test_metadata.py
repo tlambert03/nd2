@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime
 import json
 import sys
 from pathlib import Path
@@ -11,6 +12,7 @@ import numpy as np
 import pytest
 from nd2 import ND2File, _util, structures
 from nd2._parse._chunk_decode import ND2_FILE_SIGNATURE
+from nd2._parse._parse import load_custom_description
 
 sys.path.append(str(Path(__file__).parent.parent / "scripts"))
 from nd2_describe import get_nd2_stats
@@ -301,3 +303,45 @@ def test_objective_magnification(name: str, patch: Any, expected: float) -> None
             patch(f)
         for channel in f.metadata.channels or []:
             assert channel.microscope.objectiveMagnification == expected
+
+
+def test_custom_description() -> None:
+    with ND2File(DATA / "dims_y32x32_custom_meta.nd2") as f:
+        expected = {"Short Text": "filled in", "Label": True, "Numeric Value": 0.023}
+        assert f.custom_description == expected
+    with ND2File(DATA / "cluster.nd2") as f:  # has the chunk, but no fields
+        assert f.custom_description == {}
+
+
+def _form_item(name: str, type_: int, empty: bool = False) -> tuple[str, list]:
+    return ("CLxItem", [("eType", type_), ("sName", name), ("bEmpty", empty)])
+
+
+def test_load_custom_description() -> None:
+    # same layout as a NIS-Elements form: fields are keyed by type, so names repeat
+    fields = [
+        ("CLxText", [_form_item("Name", 3), ("sText", "a")]),
+        ("CLxText", [_form_item("Plate", 3), ("sText", "b")]),
+        ("CLxLongText", [("CLxText", [_form_item("Notes", 5, True), ("sText", "")])]),
+        (
+            "CLxSelection",
+            [
+                _form_item("Mode", 4),
+                ("iSelection", 1),
+                ("vLabels", [("", "x"), ("", "y")]),
+            ],
+        ),
+        ("CLxDate", [_form_item("Date", 6), ("aDate", 1768818836000)]),
+        ("CLxDate", [_form_item("Unset", 6), ("aDate", 2**63 - 1)]),
+    ]
+    items = [("CLxCustomDescription", [("sName", "form"), ("vData", fields)])]
+    assert load_custom_description(items) == {
+        "Name": "a",
+        "Plate": "b",
+        "Notes": None,
+        "Mode": "y",
+        "Date": datetime.datetime(
+            2026, 1, 19, 10, 33, 56, tzinfo=datetime.timezone.utc
+        ),
+        "Unset": None,
+    }

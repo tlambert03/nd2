@@ -15,10 +15,15 @@ from nd2._parse._chunk_decode import (
     find_chunk,
     get_chunkmap,
 )
-from nd2._parse._clx_lite import clx_lite_lookup, json_from_clx_lite_variant
+from nd2._parse._clx_lite import (
+    clx_lite_items,
+    clx_lite_lookup,
+    json_from_clx_lite_variant,
+)
 from nd2._parse._clx_xml import json_from_clx_variant
 from nd2._parse._parse import (
     load_attributes,
+    load_custom_description,
     load_events,
     load_experiment,
     load_frame_metadata,
@@ -524,6 +529,12 @@ class ModernReader(ND2Reader):
             for k in self.chunkmap
             if k.startswith(b"CustomDataVar|")
         }
+
+    def custom_description(self) -> dict[str, Any]:
+        key = b"CustomData|CustomDescriptionV1_0!"
+        if key not in self.chunkmap:
+            return {}
+        return load_custom_description(clx_lite_items(self._load_chunk(key)))
 
     def jobs(self) -> JobsDict | None:
         """Return JOBS metadata if the file was acquired using JOBS, else None.

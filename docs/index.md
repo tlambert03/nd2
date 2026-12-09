@@ -136,6 +136,12 @@ Binary masks, if present, can be accessed at
 
 ROIs, if present, can be accessed at [`ND2File.rois`][nd2.ND2File.rois].
 
+### Custom form fields
+
+Fields filled in on a custom metadata form in NIS-Elements, if any, can be
+accessed at [`ND2File.custom_description`][nd2.ND2File.custom_description],
+as a `{name: value}` dict.
+
 ### There's more in there
 
 If you're still looking for something that you don't see in the above

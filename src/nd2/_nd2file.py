@@ -764,6 +764,16 @@ class ND2File:
         """Dict of various unstructured custom metadata."""
         return self._rdr.custom_data()
 
+    @cached_property
+    def custom_description(self) -> dict[str, Any]:
+        """User-filled form fields saved with the image, as `{name: value}`.
+
+        Values are `bool` (checkbox), `float` (number), `str` (text or drop-down), or
+        `datetime` (date), and `None` for fields left empty. Empty if the file has no
+        form.
+        """
+        return self._rdr.custom_description()
+
     def jobs(self) -> JobsDict | None:
         """Return JOBS metadata if the file was acquired using JOBS, else None.
 

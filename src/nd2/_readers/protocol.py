@@ -281,3 +281,7 @@ class ND2Reader(abc.ABC):
     def jobs(self) -> JobsDict | None:
         """Return JOBS metadata if the file was acquired using JOBS, else None."""
         return None
+
+    def custom_description(self) -> dict[str, Any]:
+        """Return the user-filled form fields, if any."""
+        return {}

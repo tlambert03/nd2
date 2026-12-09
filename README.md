@@ -112,6 +112,7 @@ f.metadata          # nd2.structures.Metadata
 f.frame_metadata(0) # nd2.structures.FrameMetadata (frame-specific meta)
 f.experiment        # List[nd2.structures.ExpLoop]
 f.text_info         # dict of misc info
+f.custom_description  # dict of fields from a custom metadata form, if any
 f.voxel_size()      # VoxelSize(x=0.65, y=0.65, z=1.0)
 
 f.rois              # Dict[int, nd2.structures.ROI]

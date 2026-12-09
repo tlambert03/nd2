@@ -3,9 +3,10 @@ from __future__ import annotations
 import re
 import warnings
 from dataclasses import asdict
+from datetime import datetime, timezone
 from math import ceil
 from struct import Struct
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 
@@ -737,3 +738,36 @@ def load_frame_metadata(
     ]
     contents = cast("strct.Contents", meta.contents)
     return strct.FrameMetadata(contents=contents, channels=frame_channels)
+
+
+def load_custom_description(items: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Return `{name: value}` for the user-filled form in `CustomDescriptionV1_0`."""
+    root = dict(dict(items).get("CLxCustomDescription", []))
+    form: dict[str, Any] = {}
+    for kind, raw in root.get("vData", []):
+        fields = dict(raw)
+        if kind == "CLxLongText":  # wraps a CLxText
+            fields = dict(fields.get("CLxText", []))
+        item = dict(fields.get("CLxItem", []))
+        value = None if item.get("bEmpty") else _form_value(item.get("eType"), fields)
+        form[item.get("sName", "")] = value
+    return form
+
+
+def _form_value(type_: int | None, fields: dict[str, Any]) -> Any:
+    if type_ == 1:  # checkbox
+        return bool(fields.get("iChecked"))
+    if type_ == 2:  # number
+        return fields.get("dValue")
+    if type_ in (3, 5):  # text, multi-line text
+        return fields.get("sText")
+    if type_ == 4:  # drop-down
+        labels = [label for _, label in fields.get("vLabels", [])]
+        idx = fields.get("iSelection", -1)
+        return labels[idx] if 0 <= idx < len(labels) else None
+    if type_ == 6:  # date, in ms since the epoch (int64 max when unset)
+        try:
+            return datetime.fromtimestamp(fields["aDate"] / 1000, timezone.utc)
+        except (KeyError, OverflowError, OSError, ValueError):
+            return None
+    return None

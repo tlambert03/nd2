@@ -424,8 +424,10 @@ if TYPE_CHECKING:
 class ELxModalityMask(IntEnum):
     fluorescence = 0x0000000000000001
     brightfield = 0x0000000000000002
+    darkfield = 0x0000000000000004
     phaseContrast = 0x0000000000000010
     diContrast = 0x0000000000000020
+    NAMC = 0x0000000000000008  # Nikon Advanced Modulation Contrast
     camera = 0x0000000000000100
     laserScanConfocal = 0x0000000000000200
     spinningDiskConfocal = 0x0000000000000400
@@ -438,6 +440,7 @@ class ELxModalityMask(IntEnum):
     VCS = 0x0000000000000080  # VideoConfocal super-resolution
     sora = 0x0000000040000000  # Yokogawa in Super-resolution mode
     liveSR = 0x0000000000040000
+    lightSheet = 0x0000000000080000
     multiphoton = 0x0000000000010000
     TIRF = 0x0000000000020000
     pmt = 0x0000000000100000
@@ -450,6 +453,16 @@ class ELxModalityMask(IntEnum):
     gaasp = 0x0000000008000000
     remainder = 0x0000000010000000
     aux = 0x0000000020000000
+    customDescChannel = 0x0000000080000000
+    STED = 0x0000000100000000
+    galvano = 0x0000000200000000
+    resonant = 0x0000000400000000
+    AX = 0x0000000800000000
+    STORM = 0x0000001000000000
+    deepSIM = 0x0000002000000000
+    NSPARC = 0x0000004000000000
+    pmtIRGaAsP = 0x0000008000000000
+    pmtGaAs = 0x0000010000000000
 
     @staticmethod
     def get(key: int, default: int) -> int:
@@ -457,9 +470,11 @@ class ELxModalityMask(IntEnum):
 
     @staticmethod
     def flags(modality_mask: int, component_count: int) -> list[str]:
+        flags = [e.name for e in ELxModalityMask if e & modality_mask]
         if not ELxModalityMask.is_valid(modality_mask):
-            return ["brightfield"] if component_count == 3 else ["fluorescence"]
-        return [e.name for e in ELxModalityMask if e & modality_mask]
+            # no light path set: assume one (as the SDK does), keeping the other flags
+            flags.insert(0, "brightfield" if component_count == 3 else "fluorescence")
+        return flags
 
     @staticmethod
     def is_valid(mask: int) -> bool:
@@ -469,7 +484,11 @@ class ELxModalityMask(IntEnum):
 
 class MaskCombo(IntEnum):
     EXCLUDE_LIGHT = 0x00000000000FF000
-    LX_ModMaskLight = ELxModalityMask.fluorescence | ELxModalityMask.brightfield
+    LX_ModMaskLight = (
+        ELxModalityMask.fluorescence
+        | ELxModalityMask.brightfield
+        | ELxModalityMask.darkfield
+    )
     LX_ModMaskContrast = ELxModalityMask.phaseContrast | ELxModalityMask.diContrast
     LX_ModMaskAcqHWType = (
         ELxModalityMask.camera

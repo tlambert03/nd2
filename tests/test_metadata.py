@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 from nd2 import ND2File, _util, structures
 from nd2._parse._chunk_decode import ND2_FILE_SIGNATURE
+from nd2._sdk_types import ELxModalityMask
 
 sys.path.append(str(Path(__file__).parent.parent / "scripts"))
 from nd2_describe import get_nd2_stats
@@ -301,3 +302,16 @@ def test_objective_magnification(name: str, patch: Any, expected: float) -> None
             patch(f)
         for channel in f.metadata.channels or []:
             assert channel.microscope.objectiveMagnification == expected
+
+
+@pytest.mark.parametrize(
+    ("mask", "n_comp", "expected"),
+    [
+        (0x10000000, 1, ["fluorescence", "remainder"]),  # no light bit: keep the rest
+        (0, 3, ["brightfield"]),
+        (0x104, 1, ["darkfield", "camera"]),  # darkfield is a light path
+        (0x100000201, 1, ["fluorescence", "laserScanConfocal", "STED"]),
+    ],
+)
+def test_modality_flags(mask: int, n_comp: int, expected: list[str]) -> None:
+    assert ELxModalityMask.flags(mask, n_comp) == expected

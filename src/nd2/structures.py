@@ -450,6 +450,19 @@ ModalityFlags = Literal[
     "vaasNF",
     "VCS",
     "virtualFilter",
+    "darkfield",
+    "NAMC",
+    "lightSheet",
+    "customDescChannel",
+    "STED",
+    "galvano",
+    "resonant",
+    "AX",
+    "STORM",
+    "deepSIM",
+    "NSPARC",
+    "pmtIRGaAsP",
+    "pmtGaAs",
 ]
 """Flags indicating the modality of a microscope."""
 

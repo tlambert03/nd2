@@ -1115,7 +1115,8 @@
             "projectiveMagnification": 1.0,
             "pinholeDiameterUm": null,
             "modalityFlags": [
-              "fluorescence"
+              "fluorescence",
+              "remainder"
             ]
           },
           "volume": {
@@ -13090,7 +13091,8 @@
             "projectiveMagnification": null,
             "pinholeDiameterUm": null,
             "modalityFlags": [
-              "fluorescence"
+              "fluorescence",
+              "remainder"
             ]
           },
           "volume": {

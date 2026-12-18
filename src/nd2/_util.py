@@ -6,6 +6,7 @@ import re
 from contextlib import suppress
 from datetime import datetime, timezone
 from itertools import product
+from numbers import Real
 from typing import TYPE_CHECKING, BinaryIO, NamedTuple, cast
 
 if TYPE_CHECKING:
@@ -271,7 +272,7 @@ def convert_dict_of_lists_to_records(
     Examples
     --------
     >>> lists = {"a": [1, 4, float("nan")], "b": [float("nan"), 5, 8], "c": [3, 6, 9]}
-    >>> convert_dict_of_lists_to_records(records)
+    >>> convert_dict_of_lists_to_records(lists, strip_nan=True)
     [
         {"a": 1, "c": 3},
         {"a": 4, "b": 5, "c": 6},
@@ -282,7 +283,8 @@ def convert_dict_of_lists_to_records(
         {
             col_name: value
             for col_name, value in zip(columns, row_data, strict=False)
-            if not strip_nan or not math.isnan(value)
+            if not strip_nan
+            or not (isinstance(value, Real) and math.isnan(float(value)))
         }
         for row_data in zip(*columns.values(), strict=False)
     ]

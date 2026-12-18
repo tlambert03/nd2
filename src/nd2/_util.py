@@ -283,7 +283,8 @@ def convert_dict_of_lists_to_records(
         {
             col_name: value
             for col_name, value in zip(columns, row_data, strict=False)
-            if not strip_nan or not (isinstance(value, Real) and math.isnan(float(value)))
+            if not strip_nan
+            or not (isinstance(value, Real) and math.isnan(float(value)))
         }
         for row_data in zip(*columns.values(), strict=False)
     ]

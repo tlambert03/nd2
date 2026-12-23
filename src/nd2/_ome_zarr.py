@@ -640,12 +640,13 @@ def _get_label_data(
     np.ndarray
         Binary mask data with axes reordered to match OME-Zarr format.
     """
-    # Get the full array (e.g., (T, P, Z, Y, X))
-    data = binary_layer.asarray()
-
     # Binary layers follow the ND2 coordinate structure but exclude channel
     # Build list of axes present in binary layer from nd2 file structure
-    nd2_axes = [ax for ax in nd2_file.sizes if ax != AXIS.CHANNEL]
+    nd2_axes = [ax for ax in nd2_file.sizes if ax not in (AXIS.CHANNEL, AXIS.RGB)]
+
+    # Get the full array (e.g., (T, P, Z, Y, X)). It also has an axis for every
+    # loop of count 1, which `sizes` leaves out.
+    data = binary_layer.asarray().reshape([nd2_file.sizes[ax] for ax in nd2_axes])
 
     # If we're exporting a single position, select it from the data
     if pos_idx is not None and AXIS.POSITION in nd2_axes:

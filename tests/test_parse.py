@@ -236,3 +236,26 @@ def test_zstack_home_index_inverted_at_low(type_: int):
         )
         == 0
     )
+
+
+_SPECTRUM = {
+    "uiCount": 1,
+    "pPoint": {"Point0": {"eType": 1, "dWavelength": 500.0, "dTValue": 1.0}},
+}
+_FILTER = {"m_ExcitationSpectrum": _SPECTRUM, "m_EmissionSpectrum": _SPECTRUM}
+
+
+@pytest.mark.parametrize(
+    "plane, expected",
+    [
+        ({"uiCompCount": 1}, (0.0, 0.0)),
+        (
+            {"uiCompCount": 1, "pFilterPath": {"m_pFilter": {"a": _FILTER}}},
+            (500.0, 500.0),
+        ),
+        ({"uiCompCount": 3}, (_parse.RGB_COLORS[0], _parse.RGB_COLORS[0])),
+    ],
+    ids=["no-filter", "filter", "rgb"],
+)
+def test_read_wavelengths_without_probe(plane: Any, expected: tuple[float, float]):
+    assert _parse._read_wavelengths(plane, 0) == expected

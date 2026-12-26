@@ -284,7 +284,7 @@ def convert_dict_of_lists_to_records(
             for col_name, value in zip(columns, row_data, strict=False)
             if not strip_nan or not math.isnan(value)
         }
-        for row_data in zip(*columns.values(), strict=False)
+        for row_data in zip(*columns.values(), strict=True)
     ]
 
 

@@ -119,8 +119,12 @@ def is_supported_file(
         Whether the can be opened.
     """
     if is_read_seek_binary(path):
-        path.seek(0)
-        magic = path.read(4)
+        position = path.seek(0, io.SEEK_CUR)
+        try:
+            path.seek(0)
+            magic = path.read(4)
+        finally:
+            path.seek(position)
     elif open_ is _open_binary and is_fsspec_url(path):
         with _import_fsspec().open(path, "rb", **(storage_options or {})) as fh:
             magic = fh.read(4)

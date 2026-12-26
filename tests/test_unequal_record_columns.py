@@ -1,5 +1,4 @@
 import pytest
-
 from nd2._util import convert_dict_of_lists_to_records
 
 

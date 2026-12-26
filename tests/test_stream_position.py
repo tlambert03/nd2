@@ -1,7 +1,6 @@
 import io
 
 import pytest
-
 from nd2._util import NEW_HEADER_MAGIC, is_supported_file
 
 

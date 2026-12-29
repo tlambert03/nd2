@@ -120,9 +120,14 @@ def _detect_wellplate(
     well_positions: dict[tuple[str, str, str], int] = {}
     seen_wells: set[tuple[str, str]] = set()
 
-    for pos_idx in range(nd2_file.sizes[AXIS.POSITION]):
+    # first frame of each position (other loops may be nested inside the XY loop)
+    first_frame: dict[int, int] = {}
+    for seq_idx, loop_idx in enumerate(nd2_file.loop_indices):
+        first_frame.setdefault(loop_idx[AXIS.POSITION], seq_idx)
+
+    for pos_idx, seq_idx in first_frame.items():
         try:
-            meta = nd2_file.frame_metadata(pos_idx)
+            meta = nd2_file.frame_metadata(seq_idx)
             # Type guard: ensure we have FrameMetadata, not dict
             if isinstance(meta, dict) or not meta.channels:
                 return None

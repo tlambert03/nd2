@@ -474,6 +474,32 @@ def test_to_ome_zarr_with_binary_labels(tmp_path: Path, backend: ZarrBackend) ->
             assert arr.shape == (3, 5, 32, 32)
 
 
+def test_to_ome_zarr_labels_with_unit_loop(tmp_path: Path) -> None:
+    """Binary layers keep an axis for a loop of count 1, the image does not."""
+    zarr = pytest.importorskip("zarr")
+    dest = tmp_path / "binary.zarr"
+    masks = [np.full((32, 32), i, dtype="uint16") for i in range(15)]
+    layer = nd2.BinaryLayer(
+        data=masks,
+        file_tag="tag",
+        name="mask",
+        comp_name=None,
+        comp_order=None,
+        color=None,
+        color_mode=None,
+        state=None,
+        layer_id=None,
+        coordinate_shape=(3, 1, 5),
+    )
+
+    with nd2.ND2File(TEST_DATA / "dims_p1z5t3c2y32x32.nd2") as f:
+        f.binary_data = nd2.BinaryLayers([layer])
+        f.write_ome_zarr(dest)
+
+    arr = zarr.open_array(dest / "labels" / "label_0_mask" / "0")
+    np.testing.assert_array_equal(arr[:], np.reshape(masks, (3, 5, 32, 32)))
+
+
 def test_to_ome_zarr_include_all_metadata(tmp_path: Path) -> None:
     """Test that include_all_metadata controls nd2 metadata inclusion."""
     data_path = TEST_DATA / "dims_c2y32x32.nd2"

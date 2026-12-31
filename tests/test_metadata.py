@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 from nd2 import ND2File, _util, structures
 from nd2._parse._chunk_decode import ND2_FILE_SIGNATURE
-from nd2._parse._parse import load_custom_description
+from nd2._parse._parse import load_custom_metadata
 from nd2._sdk_types import ELxModalityMask
 
 sys.path.append(str(Path(__file__).parent.parent / "scripts"))
@@ -306,19 +306,19 @@ def test_objective_magnification(name: str, patch: Any, expected: float) -> None
             assert channel.microscope.objectiveMagnification == expected
 
 
-def test_custom_description() -> None:
+def test_custom_metadata() -> None:
     with ND2File(DATA / "dims_y32x32_custom_meta.nd2") as f:
         expected = {"Short Text": "filled in", "Label": True, "Numeric Value": 0.023}
-        assert f.custom_description == expected
+        assert f.custom_metadata == expected
     with ND2File(DATA / "cluster.nd2") as f:  # has the chunk, but no fields
-        assert f.custom_description == {}
+        assert f.custom_metadata == {}
 
 
 def _form_item(name: str, type_: int, empty: bool = False) -> tuple[str, list]:
     return ("CLxItem", [("eType", type_), ("sName", name), ("bEmpty", empty)])
 
 
-def test_load_custom_description() -> None:
+def test_load_custom_metadata() -> None:
     # same layout as a NIS-Elements form: fields are keyed by type, so names repeat
     fields = [
         ("CLxText", [_form_item("Name", 3), ("sText", "a")]),
@@ -336,7 +336,7 @@ def test_load_custom_description() -> None:
         ("CLxDate", [_form_item("Unset", 6), ("aDate", 2**63 - 1)]),
     ]
     items = [("CLxCustomDescription", [("sName", "form"), ("vData", fields)])]
-    assert load_custom_description(items) == {
+    assert load_custom_metadata(items) == {
         "Name": "a",
         "Plate": "b",
         "Notes": None,

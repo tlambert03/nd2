@@ -740,7 +740,7 @@ def load_frame_metadata(
     return strct.FrameMetadata(contents=contents, channels=frame_channels)
 
 
-def load_custom_description(items: list[tuple[str, Any]]) -> dict[str, Any]:
+def load_custom_metadata(items: list[tuple[str, Any]]) -> dict[str, Any]:
     """Return `{name: value}` for the user-filled form in `CustomDescriptionV1_0`."""
     root = dict(dict(items).get("CLxCustomDescription", []))
     form: dict[str, Any] = {}

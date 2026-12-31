@@ -188,6 +188,34 @@ def clx_lite_lookup(data: bytes, *path: str) -> JsonValueType:
 
 
 # lite variant
+def clx_lite_items(data: bytes | io.BytesIO, _count: int = 1) -> list[tuple[str, Any]]:
+    """Decode to ordered `(name, value)` pairs, keeping repeated names.
+
+    Levels decode to lists of pairs too. Names keep their type prefix.
+    """
+    items: list[tuple[str, Any]] = []
+    stream = data if isinstance(data, io.BytesIO) else io.BytesIO(data)
+    for _ in range(_count):
+        curs = stream.tell()
+        name, data_type = _chunk_name_and_dtype(stream, strip_prefix=False)
+        if data_type == -1:
+            break
+        if data_type == ELxLiteVariantType.COMPRESS:
+            stream.seek(10, 1)
+            return clx_lite_items(zlib.decompress(stream.read()))
+        value: Any
+        if data_type == ELxLiteVariantType.LEVEL:
+            count, length = strctIQ.unpack(stream.read(strctIQ.size))
+            value = clx_lite_items(stream.read(length - (stream.tell() - curs)), count)
+            stream.seek(count * 8, 1)
+        elif data_type == ELxLiteVariantType.BYTEARRAY:
+            value = list(stream.read(_unpack_uint64(stream)))
+        else:
+            value = _PARSERS[data_type](stream) if data_type in _PARSERS else None
+        items.append((name, value))
+    return items
+
+
 def json_from_clx_lite_variant(
     data: bytes | io.BytesIO,
     strip_prefix: bool = True,

@@ -323,6 +323,7 @@ def _get_excitation(
     probe: FluorescentProbeDict, filter_: FilterDict, plane: PlaneDict, compIndex: int
 ) -> float:
     """Get the excitation wavelength from the probe or filter."""
+    excitation = 0.0
     if probe:
         excitation = _get_spectrum_max(probe.get("m_ExcitationSpectrum", {}))
     if not excitation and filter_:
@@ -346,6 +347,7 @@ def _get_emission(
     if plane.get("uiCompCount") == 3:
         return RGB_COLORS[compIndex]
 
+    emission = 0.0
     if probe:
         emission = _get_spectrum_max(probe.get("m_EmissionSpectrum", {}))
     if not emission and filter_:

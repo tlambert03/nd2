@@ -399,6 +399,31 @@ def test_to_ome_zarr_wellplate(tmp_path: Path, backend: ZarrBackend) -> None:
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
+def test_to_ome_zarr_wellplate_with_z_stack(
+    tmp_path: Path, backend: ZarrBackend
+) -> None:
+    """Each well has many frames when a Z loop is nested inside the XY loop."""
+    zarr = pytest.importorskip("zarr")
+    dest = tmp_path / "wellplate.zarr"
+    wells = ["A1", "A2", "B1", "B2"]
+
+    with nd2.ND2File(TEST_DATA / "dims_p4z5t3c2y32x32.nd2") as f:
+        assert list(f.sizes)[:3] == [AXIS.TIME, AXIS.POSITION, AXIS.Z]
+        # no sample has both, so give the positions of this one well names
+        loop = next(x for x in f.experiment if x.type == "XYPosLoop")
+        for point, name in zip(loop.parameters.points, wells, strict=True):
+            point.name = name
+        f.write_ome_zarr(dest, backend=backend)
+        expected = f.asarray()
+
+    yaozarrs.validate_zarr_store(str(dest))
+    for p, (row, col) in enumerate(wells):
+        written = zarr.open_array(dest / row / col / "0" / "0")[:]
+        # TPZCYX -> TCZYX
+        np.testing.assert_array_equal(written, expected[:, p].swapaxes(1, 2))
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
 def test_to_ome_zarr_empty_labels_store_no_chunks(
     tmp_path: Path, backend: ZarrBackend
 ) -> None:
